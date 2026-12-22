@@ -268,7 +268,7 @@ test('a junction inside .nextshift blocks install and uninstall', () => {
   mkdir(root)
   link(target, join(root, 'notes'))
   refused()
-  fs.rmdirSync(join(root, 'notes'))
+  if (process.platform === 'win32') fs.rmdirSync(join(root, 'notes')); else fs.unlinkSync(join(root, 'notes'))
   expect(install(), 'INSTALLED')
   link(target, join(root, 'notes'))
   expect(uninstall(), 'FAILED')

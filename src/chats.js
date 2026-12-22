@@ -11,12 +11,17 @@ const EXTRAS = /<(command-[a-z]+|local-command-[a-z]+)>[\s\S]*?<\/\1>|\[Request 
 
 export const claudeFolder = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 
-/** One spelling for the same folder. */
-export function plain(folder) {
+/** The place behind all links, in the letters of the disk. */
+function behind(folder) {
   let real = path.resolve(folder)
-  try { real = fs.realpathSync.native(real) } catch { /* it is gone: compare the words */ }
-  return windows || process.platform === 'darwin' ? real.toLowerCase() : real
+  // What is gone, or not there yet, still lies in a folder that can be reached over a link, like /var on a Mac.
+  for (let here = real, rest = ''; ; rest = path.join(path.basename(here), rest), here = path.dirname(here)) {
+    try { real = path.join(fs.realpathSync.native(here), rest); break } catch { if (path.dirname(here) === here) break }
+  }
+  return real
 }
+/** One spelling for the same folder. */
+export const plain = folder => (windows || process.platform === 'darwin' ? behind(folder).toLowerCase() : behind(folder))
 
 export function isInside(folder, around) {
   const way = path.relative(plain(around), plain(folder))
@@ -163,7 +168,9 @@ export function readChat(file) {
 function inner(target, folder) {
   if (!target || !folder) return ''
   const full = path.resolve(folder, target)
-  return isInside(full, folder) ? path.relative(folder, full) || '.' : 'a file outside the project'
+  // The way inside the project, never the way over a link from outside: that can name other folders.
+  const way = path.relative(behind(folder), behind(full)) || '.'
+  return isInside(full, folder) && !path.isAbsolute(way) && way.split(path.sep)[0] !== '..' ? way : 'a file outside the project'
 }
 
 /** All saved chats, the file that changed last first. */

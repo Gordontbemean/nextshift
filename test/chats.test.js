@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
-import { findChat, readChat } from '../src/chats.js'
+import { isInside, plain, findChat, readChat } from '../src/chats.js'
 
 let home
 test.beforeEach(t => {
@@ -134,6 +134,23 @@ test('the whole Git project, whatever folder the messages came from', () => {
   assert.equal(readChat(log('u', src, 1, user('unclear', {}))).folder, dir('A'))
   dir('.git') // the home folder itself in Git: no project
   assert.equal(readChat(log('h', dir('plain'), 1, user('x'))).folder, dir('plain'))
+})
+test('a file that is gone, in a folder that is reached over a link, is still in the project', () => {
+  const project = dir('real', 'A'), over = join(home, 'over')
+  fs.symlinkSync(join(home, 'real'), over, process.platform === 'win32' ? 'junction' : 'dir')
+  assert.equal(plain(join(over, 'A', 'new', 'gone.js')), plain(join(project, 'new', 'gone.js')))
+  assert.ok(isInside(join(over, 'A', 'gone.js'), project))
+  assert.ok(isInside(join(project, 'gone.js'), join(over, 'A')))
+  assert.ok(!isInside(join(over, 'B', 'gone.js'), project))
+})
+test('a file that was reached over a link outside of the project: only its name in the project, not the way to it', () => {
+  const project = dir('A', '.git') && dir('A')
+  dir('PrivateClient')
+  const over = join(home, 'PrivateClient', 'alias')
+  fs.symlinkSync(project, over, process.platform === 'win32' ? 'junction' : 'dir')
+  const files = [join(over, 'src', 'Gone.js'), join(home, 'PrivateClient', 'gone.js')]
+  const c = readChat(log('a', project, 1, user('x'), bot(...files.map((file_path, i) => tool(i + 1, 'Edit', { file_path })))))
+  assert.deepEqual(c.steps.map(s => s[1]), [join('src', 'Gone.js'), 'a file outside the project'])
 })
 test('files of steps count from the folder in which Claude was', () => {
   dir('A', '.git')
