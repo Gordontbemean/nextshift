@@ -1,0 +1,77 @@
+# nextshift
+
+**Claude Code stopped in the middle of your task? Say `take over` in Codex or Antigravity, and it goes on.**
+
+[中文说明](README.zh-CN.md)
+
+Claude Code runs out of quota, or it is down. Your task is half done, and the next AI knows nothing about it. nextshift reads the chat that Claude Code already saved on your computer, shows you what it would hand over, and after your yes the other AI goes on with the task. What you said comes along word for word, also the limits: "do not commit", "leave the tests alone", "only the login page".
+
+> Version 0.1. Windows is supported. The code for macOS and Linux is there, but nobody has tried it on a real machine yet.
+
+## What happens
+
+1. In Codex or Antigravity you say `take over`. (`接手` works too. `take over my-project` picks a project.)
+2. A page opens in your browser, on your computer only. It shows the text that would be shared. Things that look like passwords are already masked. You can change or delete whatever you want.
+3. You press **Share**, or **Cancel**. Before that, the other AI gets no text from nextshift.
+4. The AI says what it understood: the task, where it stands, your limits. It waits for your yes.
+5. It works. Before each commit, push or delete it asks you.
+
+If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project.
+
+## Install
+
+You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.ps1 | iex
+```
+
+macOS and Linux (not tried yet):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.sh | sh
+```
+
+You would rather not run a script from the internet? Download the repository, look at it, and run `node bin/nextshift.js install` in its folder. There are no dependencies.
+
+Open a new chat in Codex or Antigravity after the install.
+
+**What the install changes:** it copies the program to `~/.nextshift`, adds a skill named `nextshift` for each AI that you have, and adds three lines between two marks to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, so that the AI knows the words. It does not touch the settings for trust, sandbox or approval.
+
+**Check it:** `node ~/.nextshift/app/bin/nextshift.js doctor`
+
+**Take it out:** `node ~/.nextshift/app/bin/nextshift.js uninstall`. This removes the program, the notes, the skill and exactly those lines. What Codex or Antigravity already read stays in their own chat history.
+
+## What it can and cannot do
+
+- **It cannot stop the other AI from committing.** "Ask before commit, push and delete" is an instruction to the AI. A real barrier is only what you set in Codex or Antigravity yourself.
+- **The mask does not find every secret.** Read the text before you press Share.
+- **It does not guard the Claude folder.** If the settings of the other AI allow it to read all your files, it can also read `~/.claude`. The skill tells it not to.
+- **It needs the saved chats.** If `~/.claude` is gone, or Claude Code has already deleted an old chat, there is nothing to take over.
+- **Older answers of Claude are left out** (more than about 30,000 characters), so that the notes do not use up the quota of the next AI. Your own messages all come along. When they are very long, the older ones are in a second file that the AI reads too.
+- **There is no way back to Claude yet.** You can of course open Claude Code again and tell it to look at the changes.
+- Claude Code can change the form of its chats at any time. What nextshift cannot assign with certainty is marked "not sure" in the text.
+
+Turn the preview off, if you know what you do: `node ~/.nextshift/app/bin/nextshift.js config preview off`. Then your chat goes to the other AI without a question.
+
+## Other tools
+
+[cli-continues](https://github.com/yigitkonur/cli-continues) moves sessions between 16 tools, in every direction. If you want more than Claude Code to Codex or Antigravity, use that. The difference, as far as its README says on 22 December 2026:
+
+| | nextshift | cli-continues |
+|---|---|---|
+| Tools | from Claude Code to Codex or Antigravity | 16 tools, each to each |
+| Start | a word in the chat of the next AI | a command in the terminal |
+| Your messages | all of them | the newest 10 messages of the chat by default, up to 50 |
+| Before it is shared | you see the text, can change it, and say yes | can show the text on request |
+| Your limits | the next AI must repeat them first and wait | not mentioned |
+
+## Privacy
+
+nextshift sends nothing anywhere. It has no telemetry and no account. After your yes, the other AI reads the notes, and then they are with OpenAI or Google under your terms with them. Details: [PRIVACY.md](PRIVACY.md).
+
+## Development
+
+`node --test` runs the tests. They use made-up chats in temporary folders.
+
+[MIT license](LICENSE). Not made or supported by Anthropic, OpenAI or Google.

@@ -1,0 +1,107 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import { join } from 'node:path'
+import { findChat, readChat } from '../src/chats.js'
+
+let home
+test.beforeEach(t => {
+  home = fs.mkdtempSync(join(os.tmpdir(), 'nextshift & '))
+  const old = new Map(['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PATH'].map(k => [k, process.env[k]]))
+  t.after(() => {
+    for (const [k, v] of old) if (v == null) delete process.env[k]; else process.env[k] = v
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+  })
+  process.env.HOME = process.env.USERPROFILE = process.env.PATH = home
+  delete process.env.CLAUDE_CONFIG_DIR
+  delete process.env.CODEX_HOME
+  assert.equal(os.homedir(), home)
+})
+function dir(...parts) {
+  const d = join(home, ...parts)
+  fs.mkdirSync(d, { recursive: true })
+  return d
+}
+const human = { kind: 'human' }
+const user = (content, origin = human) => ({ type: 'user', origin, message: { content } })
+const queued = prompt => ({ type: 'attachment', attachment: { type: 'queued_command', origin: human, prompt } })
+const bot = (...content) => ({ type: 'assistant', message: { content } })
+const text = text => ({ type: 'text', text })
+const tool = (id, name, input = {}) => ({ type: 'tool_use', id, name, input })
+const result = (tool_use_id, content) => ({ type: 'tool_result', tool_use_id, content })
+function log(name, cwd, minute, ...rows) {
+  const f = join(dir('.claude', 'projects', 'bucket'), name + '.jsonl')
+  fs.writeFileSync(f, rows.map((r, i) => JSON.stringify({
+    cwd, timestamp: new Date(Date.UTC(2026, 0, 1, 0, minute + i)).toISOString(), ...r
+  })).join('\r\n'))
+  return f
+}
+test('explicit project, nearest ancestor, then latest human across projects', () => {
+  const root = dir('repo'), inner = dir('repo', 'lib'), cwd = dir('repo', 'lib', 'src')
+  const other = dir('repo-old')
+  const stale = log('old', inner, 1, user('old'), { ...bot(text('later')), timestamp: '2030-01-01T00:00:00Z' })
+  const latest = log('local', inner, 5, user('local'), queued('no push'))
+  log('middle', inner, 5, { ...user('before queue'), timestamp: '2026-01-01T00:05:30.000Z' })
+  const outer = log('outer', root, 8, user('outside'))
+  const global = log('global', other, 10, user('global'))
+  fs.utimesSync(stale, new Date(), new Date(Date.now() + 60000))
+  const pick = project => findChat({ cwd, project }).file
+  assert.equal(pick(), latest)
+  assert.equal(pick('repo'), outer)
+  assert.equal(pick(other), global)
+  assert.equal(findChat({ cwd: dir('repo-copy') }).file, global)
+  assert.throws(() => pick('rep'))
+})
+test('duplicate names require a path and errors name no candidates', () => {
+  const a = dir('privateA', 'same'), b = dir('privateB', 'same')
+  log('a', a, 1, user('hidden'))
+  log('b', b, 2, user('hidden'))
+  assert.throws(() => findChat({ cwd: a, project: 'same' }), e => !/private|hidden/.test(e.message))
+  assert.equal(findChat({ cwd: b, project: a }).folder, a)
+})
+// Another version of Claude Code can save the messages in another form. Its newest chat then still counts, and the notes warn.
+test('an unclear message does not make its chat newer, but a chat with only unclear ones counts by them', () => {
+  const cwd = dir('outside')
+  const real = log('a', dir('real'), 5, user('limit'))
+  log('c', dir('mixed'), 0, { ...user('early'), timestamp: '1970-01-01T00:00:01Z' }, user('late but unclear', {}))
+  assert.equal(findChat({ cwd }).file, real)
+  const unknown = log('b', dir('other'), 9, user('maybe', {}))
+  assert.equal(findChat({ cwd }).file, unknown)
+})
+test('compare instants even across different time zone offsets', () => {
+  const cwd = dir('one')
+  log('a', cwd, 0, { ...user('early'), timestamp: '2026-01-01T10:00:00+02:00' })
+  const later = log('b', cwd, 0, { ...user('late'), timestamp: '2026-01-01T09:00:00Z' })
+  assert.equal(findChat({ cwd }).file, later)
+})
+test('keep limits, queued text and answers in place, distinguish uncertain words and tool output', () => {
+  const first = '  不要 push\r\n保留  空格\t', q = 'AskUserQuestion'
+  const f = log('mixed', dir('repo'), 0, user(first), queued('wait'),
+    bot(tool('q', q), tool('x', 'Read')), user([text('before'), result('q', '只读'), text('after')]),
+    user([result('x', 'not a wish')]), user('uncertain', {}), user('automatic', { kind: 'peer' }),
+    { ...user('old summary'), isCompactSummary: true }, { ...user('branch'), isSidechain: true })
+  fs.appendFileSync(f, '\n{"unfinished":')
+  const c = readChat(f)
+  assert.equal(c.summary, 'old summary')
+  assert.equal(c.broken, 1)
+  assert.deepEqual(c.said.map(([who, s]) => [who, s.replace(/^\[answer to a question of Claude\] /, '')]),
+    [['USER', first], ['USER', 'wait'], ['USER', 'before'], ['USER', '只读'], ['USER', 'after'], ['NOT SURE', 'uncertain']])
+})
+test('a later answer counts even without a separate human text block', () => {
+  const cwd = dir('repo')
+  const f = log('ask', cwd, 1, user('work'), bot(tool('q', 'AskUserQuestion')),
+    user([result('q', 'do not delete')], {}))
+  log('other', cwd, 2, user('older'))
+  assert.equal(findChat({ cwd }).file, f)
+  assert.match(readChat(f).said.at(-1)[1], /do not delete/)
+})
+test('from home into a marked subproject, retain the last 25 steps only', () => {
+  const sub = dir('repo', 'sub'), cwd = dir('repo', 'sub', 'src')
+  dir('repo', '.git')
+  fs.writeFileSync(join(sub, 'PLAN.md'), '')
+  const steps = Array.from({ length: 27 }, (_, i) => tool(i, 'Read', { file_path: join(sub, 'f' + i) }))
+  const c = readChat(log('steps', home, 1, user('begin'), { ...bot(...steps), cwd }))
+  assert.equal(c.folder, sub)
+  assert.deepEqual(c.steps.map(s => s[1]), steps.slice(2).map(s => 'f' + s.id))
+})

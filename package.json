@@ -1,0 +1,13 @@
+{
+  "name": "nextshift",
+  "version": "0.1.0",
+  "description": "When Claude Code stops, say \"take over\" in Codex or Antigravity: it goes on with your last task and keeps your limits.",
+  "type": "module",
+  "bin": { "nextshift": "bin/nextshift.js" },
+  "files": ["bin", "src", "skill", "install.ps1", "install.sh", "README.zh-CN.md", "PRIVACY.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "license": "MIT",
+  "author": "Gordon",
+  "private": true
+}

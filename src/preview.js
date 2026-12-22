@@ -1,0 +1,92 @@
+// One page on this computer only: it shows what would go to the other AI, and nothing goes there before a yes.
+import crypto from 'node:crypto'
+import http from 'node:http'
+
+const LIMIT = 20_000_000
+const page = nonce => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>nextshift</title>
+<style nonce="${nonce}">
+:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem 6rem}
+h1{font-size:1.4rem;margin:0 0 .5rem}textarea{box-sizing:border-box;width:100%;height:55vh;font:13px/1.45 ui-monospace,Consolas,monospace;padding:.75rem}
+#older{height:30vh}dl{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margin:1rem 0}dt{opacity:.7}dd{margin:0;overflow-wrap:anywhere}
+.warn{border-left:4px solid #d97706;padding:.3rem .8rem;margin:.6rem 0}
+footer{position:fixed;inset:auto 0 0;padding:.8rem 1rem;display:flex;gap:.8rem;justify-content:center;background:Canvas;border-top:1px solid GrayText}
+button{font:inherit;padding:.5rem 1.4rem;cursor:pointer}#share{font-weight:600}[hidden]{display:none}
+</style>
+<main><h1 id="title"></h1><p>Nothing has been shared yet. Read the text, change or delete what must stay private, then decide. 还没有发出任何内容，可以先修改或删除。</p>
+<dl><dt>Project 项目</dt><dd id="project"></dd><dt>Goes to 交给</dt><dd id="company"></dd><dt>Masked 已遮住</dt><dd id="masked"></dd></dl>
+<div id="warnings"></div><label for="notes">Notes 交接内容</label><textarea id="notes" spellcheck="false" autocomplete="off"></textarea>
+<div id="more" hidden><label for="older">Older messages 更早的消息</label><textarea id="older" spellcheck="false" autocomplete="off"></textarea></div></main>
+<footer><button id="cancel">Cancel 取消</button><button id="share"></button></footer>
+<script nonce="${nonce}">
+const $ = id => document.getElementById(id), secret = location.hash.slice(1)
+history.replaceState(null, '', '/')
+let first
+const end = text => { document.querySelector('main').textContent = text; document.querySelector('footer').hidden = true }
+const send = async (what, body) => {
+  $('share').disabled = $('cancel').disabled = true
+  try {
+    const r = await fetch('/' + what, { method: 'POST', headers: { 'content-type': 'application/json', 'x-nextshift': secret }, body: JSON.stringify(body) })
+    if (!r.ok) throw 0
+    end(what === 'share' ? 'Shared. You can close this page and go back to the chat. 已交给它，可以关掉这个页面，回到对话。' : 'Cancelled. Nothing was shared. 已取消，没有发出任何内容。')
+  } catch { end('This page is no longer valid. Nothing was shared from here. Start again in the chat. 页面已失效，请回到对话重新开始。') }
+}
+fetch('/data', { headers: { 'x-nextshift': secret } }).then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+  $('title').textContent = 'Hand this over to ' + d.ai + '? 交给 ' + d.ai + ' 吗？'
+  $('project').textContent = d.project; $('company').textContent = d.ai + ' (' + d.company + ')'
+  $('masked').textContent = d.masked + ' possible passwords or keys. This check does not find everything. 不保证全部找到'
+  for (const w of d.warnings) { const p = document.createElement('p'); p.className = 'warn'; p.textContent = w; $('warnings').append(p) }
+  $('notes').value = d.notes; $('older').value = d.older; $('more').hidden = !d.older
+  first = [$('notes').value, $('older').value] // the browser can change the ends of lines: what the user did not touch is sent as null
+  $('share').textContent = 'Share with ' + d.ai + ' 同意交给它'
+  $('share').onclick = () => send('share', { notes: $('notes').value === first[0] ? null : $('notes').value, older: $('older').value === first[1] ? null : $('older').value })
+  $('cancel').onclick = () => send('cancel', {})
+}, () => end('This page is no longer valid. 页面已失效。'))
+</script></html>`
+
+/**
+ * Serves the page until the user decides. Returns { url, decision }.
+ * decision: { answer: 'share', notes, older }, { answer: 'cancel' } or { answer: 'expired' }.
+ */
+export async function preview(data, { timeout = 30 * 60_000, onSeen = () => {} } = {}) {
+  const secret = crypto.randomBytes(24).toString('base64url')
+  let decide, address, decided = false
+  const decision = new Promise(resolve => { decide = resolve })
+  const server = http.createServer((q, a) => {
+    const nonce = crypto.randomBytes(16).toString('base64')
+    const reply = (code, type, body) => {
+      a.writeHead(code, {
+        connection: 'close', 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+        'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      })
+      a.end(body)
+    }
+    // The exact address keeps out other web pages, also ones that point their own name to this computer.
+    if (q.headers.host !== address || (q.headers.origin && q.headers.origin !== 'http://' + address)) return reply(403, 'text/plain', 'no')
+    if (q.method === 'GET' && q.url === '/') return reply(200, 'text/html', page(nonce)) // holds nothing of the chat
+    const given = Buffer.from(String(q.headers['x-nextshift'] ?? '')), right = Buffer.from(secret), what = q.url.slice(1)
+    if (given.length !== right.length || !crypto.timingSafeEqual(given, right)) return reply(403, 'text/plain', 'no')
+    if (q.method === 'GET' && what === 'data') { onSeen(); return reply(200, 'application/json', JSON.stringify(data)) }
+    if (q.method !== 'POST' || !['share', 'cancel'].includes(what)) return reply(404, 'text/plain', 'no')
+    if (q.headers.origin !== 'http://' + address || q.headers['content-type'] !== 'application/json') return reply(403, 'text/plain', 'no')
+    let size = 0
+    const parts = []
+    q.on('data', part => { size += part.length; if (size > LIMIT) q.destroy(); else parts.push(part) })
+    q.on('end', () => {
+      let body
+      try { body = JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { return reply(400, 'text/plain', 'no') }
+      const fine = x => x === null || typeof x === 'string'
+      if (what === 'share' && !(fine(body?.notes) && fine(body?.older))) return reply(400, 'text/plain', 'no')
+      if (decided) return reply(409, 'text/plain', 'no')
+      decided = true
+      a.once('finish', () => setTimeout(finish, 200, what === 'share' ? { answer: 'share', notes: body.notes ?? data.notes, older: body.older ?? data.older } : { answer: 'cancel' }))
+      reply(200, 'text/plain', 'ok')
+    })
+  })
+  const finish = result => { clearTimeout(late); server.close(); server.closeAllConnections(); decide(result) }
+  const late = setTimeout(() => { if (!decided) { decided = true; finish({ answer: 'expired' }) } }, timeout)
+  try {
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
+  } catch (e) { clearTimeout(late); throw e }
+  address = `127.0.0.1:${server.address().port}`
+  return { url: `http://${address}/#${secret}`, decision, stop: () => { if (!decided) { decided = true; finish({ answer: 'cancel' }) } } }
+}
