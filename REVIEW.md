@@ -24,4 +24,4 @@ Another AI reviewed the code of Claude in several rounds (Codex, for two questio
 **Not tried**
 - Linux.
 - The words "take over" and 接手 on Windows. The trials on Windows used the word "nextshift", because that computer has older rules for the other two.
-- The one line install from GitHub, because the repository is not public yet.
+- The one line install from GitHub, before this release: it needs the public repository.
