@@ -2,7 +2,7 @@
 # Installs nextshift on macOS and Linux (Linux is not tried yet). It only checks Node.js, downloads the program
 # from GitHub into a new temporary folder and runs its "install". With NEXTSHIFT_LANGUAGE=zh it installs the Chinese version.
 set -eu
-url="${1:-https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.1.tar.gz}"
+url="${1:-https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.2.tar.gz}"
 language=en
 if [ "${NEXTSHIFT_LANGUAGE:-}" = zh ]; then language=zh; fi
 if ! command -v node >/dev/null 2>&1; then

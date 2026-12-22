@@ -1,7 +1,7 @@
 # Installs nextshift on Windows. Read it before you run it: it only checks Node.js, downloads the program from GitHub
 # into a new temporary folder and runs its "install". With $env:NEXTSHIFT_LANGUAGE = 'zh' it installs the Chinese version.
 # This file holds only plain letters, because Windows PowerShell can read others wrongly. The Chinese texts are written as codes.
-param([string]$Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.1.zip')
+param([string]$Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.2.zip')
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'

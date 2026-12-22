@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chatFiles, claudeFolder, plain } from './chats.js'
 import { command } from './handover.js'
-import { home, language, ownFiles, previewIsOn, setLanguage, tell, writeFile } from './store.js'
+import { forget, handoverFiles, home, language, ownFiles, previewIsOn, setLanguage, tell, writeFile } from './store.js'
 import { findProgram } from './system.js'
 
 const SOURCE = fileURLToPath(new URL('..', import.meta.url))
@@ -235,9 +235,11 @@ export function uninstall() {
   for (const x of folders.sort((a, b) => b.length - a.length)) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ }
   for (const p of all) if (fs.existsSync(p.skill)) notes.push(t(`${p.skill} stays, because it holds something that nextshift did not make.`, `${p.skill} 留着，因为里面有不是 nextshift 创建的东西。`))
   if (hand.length) return ['PROBLEMS', [...notes, ...hand, t(`Then run this again. The program in ${home()} stays until then.`, `处理完后再运行一次。在那之前，${home()} 里的程序会留着。`)].join('\n')]
-  // First the settings, then the notes and the marks: a left over "preview off" must not count without them. Then the whole program goes to another name in one step: until that works, this command can run again.
+  // First the handovers: without its state a page that is still open writes nothing any more. Then the settings, and the marks last: a left over "preview off" must not count without them.
+  // Then the whole program goes to another name in one step: until that works, this command can run again.
   const gone = path.join(home(), 'app.removed-' + Date.now())
   try {
+    for (const { id } of handoverFiles()) forget(id)
     for (const file of [path.join(home(), 'config.json'), ...ownFiles()]) fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 })
     if (fs.existsSync(appFolder())) fs.renameSync(appFolder(), gone)
   } catch (e) { return ['PROBLEMS', [...notes, t(`Something is still in use (${e.code}): ${e.path ?? ''}. Close it and run this again.`, `有东西还在使用（${e.code}）：${e.path ?? ''}。关掉它，再运行一次。`)].join('\n')] }

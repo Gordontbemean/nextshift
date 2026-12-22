@@ -1,4 +1,4 @@
-// What differs between Windows, macOS and Linux: find a program, open the browser, open a terminal window.
+// What differs between Windows, macOS and Linux: find a program, open the browser, open a terminal window, start a process that stays.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -36,6 +36,20 @@ function run(program, args, { ends = false, ...options } = {}) {
 }
 
 const system32 = name => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', name)
+
+/** For PowerShell. What it needs comes in the environment, so nothing needs quotes. It uses no command that a module has to bring. */
+const APART = `$ErrorActionPreference = 'Stop'
+$all = [Environment]::GetEnvironmentVariables()
+$how = ([wmiclass]'Win32_ProcessStartup').CreateInstance()
+$how.CreateFlags = 8
+$how.EnvironmentVariables = @(foreach ($one in $all.GetEnumerator()) { if ($one.Key -ne 'NEXTSHIFT_RUN') { $one.Key + '=' + $one.Value } })
+exit ([wmiclass]'Win32_Process').Create($env:NEXTSHIFT_RUN, $env:USERPROFILE, $how).ReturnValue`
+
+/**
+ * Only Windows: lets the system start this command line, without a window and with the environment of this process. What the system starts does not end together with the command that asked for it.
+ * Returns false when that is not possible, for example in a sandbox, or when no answer came in time.
+ */
+export const startApart = line => run(system32('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', APART], { env: { ...process.env, NEXTSHIFT_RUN: line }, ends: true, timeout: 20_000 })
 
 export function openBrowser(url) {
   if (windows) return run(system32('rundll32.exe'), ['url.dll,FileProtocolHandler', url])

@@ -45,12 +45,12 @@ You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or An
 Open PowerShell and paste this line:
 
 ```powershell
-$env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.ps1 | iex
+$env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.2/install.ps1 | iex
 ```
 
 ### Mac
 
-Open Terminal and paste this line. It is also the line for Linux, where only the automatic tests have run:
+Open Terminal and paste this line. It installs version 0.1.1. Version 0.1.2 repairs a problem on Windows, and nobody has tried it on a Mac yet. It is also the line for Linux, where only the automatic tests have run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.sh | NEXTSHIFT_LANGUAGE=en sh
@@ -111,6 +111,6 @@ nextshift itself uploads nothing. It has no telemetry and no account. After your
 
 ## Development
 
-`node --test` runs the tests. They use made-up chats in temporary folders. On Windows a window opens for a moment. `test/windows-check.ps1` and `sh test/mac-check.sh` try the install and the uninstall in a made-up user folder, the one for the Mac also the page and the new window. `node tools/takeover-check.js` goes through whole takeovers in both languages.
+`node --test` runs the tests. They use made-up chats in temporary folders. On Windows they start a small program in a minimized window. `test/windows-check.ps1` and `sh test/mac-check.sh` try the install and the uninstall in a made-up user folder, the one for the Mac also the page and the new window. `node tools/takeover-check.js` goes through whole takeovers in both languages.
 
 [MIT license](LICENSE). Not made or supported by Anthropic, OpenAI or Google.

@@ -13,7 +13,7 @@ Run this command, outside the sandbox if you have one, because it opens a page i
 
 NAME is `codex` if you are Codex, `agy` if you are Antigravity. If the user named a project, add `--project 'THE NAME'`, in single quotes and exactly as the user wrote it. A single quote inside the name, also a curly one, is written twice in PowerShell; in sh a straight one is written as `'\''`.
 
-Then follow what it prints. The last line is the status:
+It can take a minute: wait until the command has ended. Then follow what it printed. The last line is the status:
 - WAITING: tell the user to look at the page in the browser, then run the printed `wait` command in the same way. Repeat it.
 - READY: read the printed files in the printed order and follow the printed rules.
 - OPENED, WINDOW, MANUAL: tell the user what it printed. Do nothing else here.

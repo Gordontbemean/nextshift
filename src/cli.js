@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import readline from 'node:readline/promises'
-import { APP, command, describe, handOver, openAgain, startWorker, takeNotes, waitFor } from './handover.js'
+import { APP, command, describe, handOver, openAgain, startWorker, takeNotes, waitFor, work } from './handover.js'
 import { doctor, install, uninstall } from './install.js'
 import { AIS } from './notes.js'
 import { MEANING } from './preview.js'
@@ -116,16 +116,16 @@ export async function main(args) {
         // The address of the page opens the notes. Only a person in a terminal gets it, never the AI.
         if (o.agent || !process.stdout.isTTY || !process.stdin.isTTY) {
           const id = await startWorker(APP, { ...o, cwd })
-          console.log(`id: ${id}`)
+          console.log(`id: ${id}\nThe status comes as the last line, in at most a minute. Wait for it.`)
           return say(describe(id, await waitFor(id), APP))
         }
-        const id = newId()
-        saveState(id, { to: o.to, status: 'starting' })
+        const id = newId(), run = newId()
+        saveState(id, { to: o.to, asked: o.project, status: 'starting', run, begun: true })
         // In a terminal there is no chat that could go on, so the work always goes on in a new window.
-        await handOver({ ...o, id, cwd, known: true, newWindow: true, show: url => console.log(tell()(`Read and decide in your browser. If no page opens, open this address:\n${url}\n`, `请在浏览器里看一遍再决定。如果页面没有打开，请打开这个地址：\n${url}\n`)) })
+        await handOver({ ...o, id, run, cwd, newWindow: true, show: url => console.log(tell()(`Read and decide in your browser. If no page opens, open this address:\n${url}\n`, `请在浏览器里看一遍再决定。如果页面没有打开，请打开这个地址：\n${url}\n`)) })
         return show(forPerson(id, await waitFor(id, 0)))
       }
-      case 'worker': return void await handOver({ ...JSON.parse(rest[1]), id: rest[0], known: true })
+      case 'worker': return void await work(...rest)
       case 'wait': return say(describe(rest[0], await waitFor(rest[0]), APP))
       case 'notes': return say(['READY', takeNotes(rest[0])])
       case 'open': {

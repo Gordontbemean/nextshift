@@ -45,12 +45,12 @@ node "$HOME/.nextshift/app/bin/nextshift.js" config preview on
 打开 PowerShell，粘贴这一行：
 
 ```powershell
-$env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.ps1 | iex
+$env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.2/install.ps1 | iex
 ```
 
 ### Mac
 
-打开「终端」，粘贴这一行。Linux 也用这一行，但在 Linux 上只跑过自动测试：
+打开「终端」，粘贴这一行。它装的是 0.1.1。0.1.2 修的是 Windows 上的问题，还没有人在 Mac 上试过。Linux 也用这一行，但在 Linux 上只跑过自动测试：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.sh | NEXTSHIFT_LANGUAGE=zh sh
@@ -111,6 +111,6 @@ nextshift 自己不会上传任何东西，没有统计，也不用注册。你�
 
 ## 开发
 
-`node --test` 运行测试。测试只用临时文件夹里编造的聊天。在 Windows 上会有一个窗口闪一下。`test/windows-check.ps1` 和 `sh test/mac-check.sh` 会在一个编造的用户文件夹里试安装和卸载，Mac 那个还会试页面和新窗口。`node tools/takeover-check.js` 会用两种语言把整个接手过程走一遍。
+`node --test` 运行测试。测试只用临时文件夹里编造的聊天。在 Windows 上，测试会在一个最小化的窗口里启动一个小程序。`test/windows-check.ps1` 和 `sh test/mac-check.sh` 会在一个编造的用户文件夹里试安装和卸载，Mac 那个还会试页面和新窗口。`node tools/takeover-check.js` 会用两种语言把整个接手过程走一遍。
 
 [MIT 许可](LICENSE)。本项目并非由 Anthropic、OpenAI 或 Google 制作，也没有得到它们的支持。

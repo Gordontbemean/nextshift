@@ -17,15 +17,20 @@ export function checkId(id) {
   return id
 }
 
-const FILES = { state: /^[0-9a-f]{16}\.json$/ }
-export const isLink = file => !!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
+const FILES = { state: /^[0-9a-f]{16}\.json$/, half: /^[0-9a-f]{16}\.json\.\d+\.new$/, lock: /^[0-9a-f]{16}\.lock$/ }
+/** What stands at this place, or undefined. */
+const look = file => patient(() => fs.lstatSync(file, { throwIfNoEntry: false }))
+export const isLink = file => !!look(file)?.isSymbolicLink()
+/** Seconds since the last change. A file that is being taken away or cannot be looked at counts as new. */
+const age = file => { try { return (Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now())) / 1000 } catch { return 0 } }
 
-/** Windows refuses for a moment while another process uses the file. */
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+/** Windows refuses for a moment while another process uses the file, writes it anew or takes it away. */
 function patient(work) {
   for (let left = 20; ; left--) {
     try { return work() } catch (e) {
       if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+      pause(50)
     }
   }
 }
@@ -42,12 +47,45 @@ export function writeFile(file, text) {
 }
 
 const stateFile = id => path.join(home(), 'state', checkId(id) + '.json')
+/** Only for a new handover. After that, change() writes the state. */
 export const saveState = (id, state) => writeFile(stateFile(id), JSON.stringify(state))
 export function readState(id) {
-  try { return JSON.parse(fs.readFileSync(stateFile(id), 'utf8')) } catch (e) {
+  try { return JSON.parse(patient(() => fs.readFileSync(stateFile(id), 'utf8'))) } catch (e) {
     if (e.code === 'ENOENT') return null
     throw new Told(tell()('The state of this handover cannot be read.', '读不出这次交接的状态。'))
   }
+}
+
+/**
+ * Only one process at a time works on a handover. The others wait, at most five seconds. Returns what `work` returns, or null if nextshift was taken out.
+ * `dead`: a lock that is older (in seconds) belongs to a process that was ended in the middle.
+ */
+function locked(id, work, dead = Infinity) {
+  const lock = path.join(home(), 'state', checkId(id) + '.lock')
+  for (const end = Date.now() + 5_000; ;) {
+    try { fs.closeSync(patient(() => fs.openSync(lock, 'wx', 0o600))); break } catch (e) {
+      if (e.code === 'ENOENT') return null
+      if (e.code !== 'EEXIST') throw e
+      if (age(lock) > dead) patient(() => fs.rmSync(lock, { force: true }))
+      else if (Date.now() > end) throw Object.assign(new Error('in use'), { code: 'EBUSY' })
+      else pause(10)
+    }
+  }
+  try { return work() } finally { patient(() => fs.rmSync(lock, { force: true })) }
+}
+/**
+ * Changes a state in one step, so nothing that another process writes gets lost. `next(state)` gives the new one, or null to leave it as it is.
+ * Returns the new state, or null if nothing was changed. A state that is gone stays gone.
+ */
+export function change(id, next) {
+  if (!readState(id)) return null
+  return locked(id, () => {
+    const s = readState(id), now = s && next(s)
+    // `next` can take a while: look again.
+    if (!now || !readState(id)) return null
+    saveState(id, now)
+    return now
+  })
 }
 
 /** The worker shows that it lives. */
@@ -55,7 +93,7 @@ export function beat(id) {
   try { fs.utimesSync(stateFile(id), new Date(), new Date()) } catch { /* taken away, or being written */ }
 }
 /** Seconds since the last sign of life. */
-export const silence = id => (Date.now() - (fs.statSync(stateFile(id), { throwIfNoEntry: false })?.mtimeMs ?? Date.now())) / 1000
+export const silence = id => age(stateFile(id))
 
 export function notesFiles(id) {
   const file = path.join(home(), 'notes', checkId(id) + '.md')
@@ -72,24 +110,33 @@ export function saveNotes(id, notes, older) {
   }
 }
 
-const isOurs = file => { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); return ['codex', 'agy'].includes(s.to) && typeof s.status === 'string' } catch { return false } }
+const isOurs = file => { try { const s = JSON.parse(patient(() => fs.readFileSync(file, 'utf8'))); return ['codex', 'agy'].includes(s.to) && typeof s.status === 'string' } catch { return false } }
 /** The files of all handovers: the state, and the notes that belong to it. Another file with such a name is one of the user. */
 export function handoverFiles() {
   const folder = path.join(home(), 'state'), found = []
   if ([home(), folder, path.join(home(), 'notes')].some(isLink) || !fs.existsSync(folder)) return found
-  for (const name of fs.readdirSync(folder)) {
-    const file = path.join(folder, name), s = fs.lstatSync(file, { throwIfNoEntry: false })
+  const names = fs.readdirSync(folder)
+  for (const name of names) {
+    const file = path.join(folder, name), s = look(file)
     if (!FILES.state.test(name) || !s?.isFile() || !isOurs(file)) continue
-    const notes = Object.values(notesFiles(name.slice(0, 16))).map(f => [f, fs.lstatSync(f, { throwIfNoEntry: false })]).filter(x => x[1]?.isFile())
+    const id = name.slice(0, 16), half = names.filter(x => FILES.half.test(x) && x.startsWith(id)).map(x => path.join(folder, x))
+    const notes = Object.values(notesFiles(id)).map(f => [f, look(f)]).filter(x => x[1]?.isFile())
     // The user can have changed the notes later: the newest of the files counts.
-    found.push({ time: Math.max(s.mtimeMs, ...notes.map(x => x[1].mtimeMs)), files: [...notes.map(x => x[0]), file] })
+    found.push({ id, time: Math.max(s.mtimeMs, ...notes.map(x => x[1].mtimeMs)), files: [...notes.map(x => x[0]), ...half, file] })
   }
   return found
 }
 
+/** Takes a handover away. Nobody else writes meanwhile, and after that nobody finds it. `before`: only if nothing in it is newer. */
+export function forget(id, before = Infinity) {
+  locked(id, () => {
+    const found = handoverFiles().find(x => x.id === id)
+    if (found && found.time < before) for (const file of found.files) fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 })
+  }, 60)
+}
 /** Handovers without a change for seven days go away. */
 export function clean(now = Date.now()) {
-  for (const { time, files } of handoverFiles()) if (now - time > 7 * DAY) for (const file of files) fs.rmSync(file, { force: true })
+  for (const { id, time } of handoverFiles()) if (now - time > 7 * DAY) forget(id, now - 7 * DAY)
 }
 
 const configFile = () => path.join(home(), 'config.json')
@@ -109,16 +156,16 @@ export const setPreview = on => setConfig({ preview: on })
 /** Chats of which the user changed the text on the page: one empty file for each. A change counts only once, so such a chat is never shared without a new look. */
 const changedFile = chat => path.join(home(), 'changed', path.basename(chat))
 export const keepChanged = chat => writeFile(changedFile(chat), '')
-export const wasChanged = chat => { try { return !!fs.lstatSync(changedFile(chat), { throwIfNoEntry: false }) } catch { return true } }
+export const wasChanged = chat => { try { return !!look(changedFile(chat)) } catch { return true } }
 
 /** All files that handovers made. Something else in these folders belongs to the user. */
 export function ownFiles() {
-  const folder = path.join(home(), 'changed'), marks = []
-  if (!isLink(home()) && !isLink(folder) && fs.existsSync(folder)) for (const name of fs.readdirSync(folder)) {
-    const file = path.join(folder, name), s = fs.lstatSync(file, { throwIfNoEntry: false })
-    if (/\.jsonl(?:\.\d+\.new)?$/.test(name) && s?.isFile() && !s.size) marks.push(file)
+  const empty = (name, pattern) => {
+    const folder = path.join(home(), name)
+    if (isLink(home()) || isLink(folder) || !fs.existsSync(folder)) return []
+    return fs.readdirSync(folder).filter(x => pattern.test(x)).map(x => path.join(folder, x)).filter(f => { const s = look(f); return s?.isFile() && !s.size })
   }
-  return [...handoverFiles().flatMap(x => x.files), ...marks]
+  return [...handoverFiles().flatMap(x => x.files), ...empty('state', FILES.lock), ...empty('changed', /\.jsonl(?:\.\d+\.new)?$/)]
 }
 /** The version that the user installed: 'en' or 'zh'. It counts for every text that a person reads. What only the AI reads is always English. */
 export const LANGUAGES = ['en', 'zh']
