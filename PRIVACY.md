@@ -10,6 +10,6 @@
 
 **What is masked:** private keys, common kinds of access keys, passwords in web addresses, and values after words like "password" or "api key". This does not find everything. The path of the project folder is not masked where the AI needs it to work; the page warns you if a password seems to be in it.
 
-**What stays on your computer:** the shared notes in `~/.nextshift/notes`, and the state of each handover in `~/.nextshift/state`. Those that nobody changed for seven days are deleted at the next handover, and all of them with `uninstall`. If you cancel, no notes are written.
+**What stays on your computer:** the shared notes in `~/.nextshift/notes`, and the state of each handover in `~/.nextshift/state`. At the next handover, nextshift deletes each handover whose state and notes have all been unchanged for more than seven days. `uninstall` deletes all of them. If you cancel, no notes are written.
 
 **Turning the preview off** (`config preview off`) means that the notes go to the other AI as soon as you say "take over". The mask stays on.

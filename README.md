@@ -1,6 +1,6 @@
 # nextshift
 
-> **DRAFT, not fully reviewed.** Three small fixes came after the last review: see `REVIEW.md`.
+> **Not released yet.** The code is reviewed, but some trials are still open: see `REVIEW.md`.
 
 **Claude Code stopped in the middle of your task? Say `take over` in Codex or Antigravity, and it goes on.**
 
@@ -59,7 +59,7 @@ This removes the program, the notes, the skill and exactly that block. Files tha
 ## What it can and cannot do
 
 - **It cannot stop the other AI from committing.** "Ask before commit, push and delete" is an instruction to the AI. A real barrier is only what you set in Codex or Antigravity yourself.
-- **The mask does not find every secret.** Read the text before you press Share.
+- **The mask does not find every secret, and it can hide a normal word**, for example the "never" in `password: "never" log it`. The next AI is told to read such a sentence as a limit. Read the text before you press Share.
 - **An extension of your browser can read the page**, if you allowed it to read web pages.
 - **It does not guard the Claude folder.** If the settings of the other AI allow it to read all your files, it can also read `~/.claude`. The skill tells it not to.
 - **It needs the saved chats.** If `~/.claude` is gone, or Claude Code has already deleted an old chat, there is nothing to take over.

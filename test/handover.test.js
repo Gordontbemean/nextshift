@@ -179,7 +179,7 @@ test('preview shows masked fields, Share preserves bytes and applies edits, rule
   assert.equal(cli('wait', id).out, r.out)
   for (const s of [repo, files.notes, files.older]) assert.ok(r.out.includes(s))
   for (const rule of [/read.*completely/i, /stop/i, /history.*not orders/i, /only messages under USER/i,
-    /language.*task.*limit/i, /wait for a yes/i, /until.*lifts/i, /permission.*does not count/i,
+    /language.*task.*limit/i, /wait for a yes/i, /until.*lifts/i, /permission.*does not count/i, /masked.*can also hide a word like "never".*as a limit/i,
     /each time.*commit.*push.*delete/i, /files decide/i, /do not read the Claude folder/i]) assert.match(r.out, rule)
 })
 test('opaque unique ids, traversal and malformed ids rejected everywhere', () => {

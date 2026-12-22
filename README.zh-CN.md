@@ -1,6 +1,6 @@
 # nextshift
 
-> **草稿，还没有完全审查。** 最后一次审查之后又改了三处小问题，见 `REVIEW.md`（英文）。
+> **还没有正式发布。** 代码已经审查完，但还有几项实际试用没做，见 `REVIEW.md`（英文）。
 
 **Claude Code 干到一半停了？在 Codex 或 Antigravity 里说一句「接手」，它就接着做。**
 
@@ -59,7 +59,7 @@ node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
 ## 它做不到什么
 
 - **拦不住另一个 AI 去 commit。**「commit、push、删除前先问」只是给 AI 的指令。真正的限制，要靠你自己在 Codex 或 Antigravity 里设置。
-- **不保证遮住所有密码。** 点同意之前请自己看一遍。
+- **不保证遮住所有密码，也可能误遮普通词**，比如 `password: "never" log it` 里的 never。规则会要求下一个 AI 把这样的句子当作限制。点同意之前请自己看一遍。
 - **浏览器扩展能读到这个页面**，如果你允许过它读取网页内容。
 - **不能锁住 Claude 的文件夹。** 如果另一个 AI 的设置允许它读你所有的文件，它也能读 `~/.claude`。skill 里写明了不许读。
 - **必须有保存的聊天。** `~/.claude` 没了，或者 Claude Code 已经删掉旧聊天，就没有东西可接。

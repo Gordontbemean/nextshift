@@ -76,9 +76,9 @@ export function handoverFiles() {
   for (const name of fs.readdirSync(folder)) {
     const file = path.join(folder, name), s = fs.lstatSync(file, { throwIfNoEntry: false })
     if (!FILES.state.test(name) || !s?.isFile() || !isOurs(file)) continue
-    const notes = Object.values(notesFiles(name.slice(0, 16))).filter(f => fs.lstatSync(f, { throwIfNoEntry: false })?.isFile())
+    const notes = Object.values(notesFiles(name.slice(0, 16))).map(f => [f, fs.lstatSync(f, { throwIfNoEntry: false })]).filter(x => x[1]?.isFile())
     // The user can have changed the notes later: the newest of the files counts.
-    found.push({ time: Math.max(s.mtimeMs, ...notes.map(f => fs.statSync(f).mtimeMs)), files: [...notes, file] })
+    found.push({ time: Math.max(s.mtimeMs, ...notes.map(x => x[1].mtimeMs)), files: [...notes.map(x => x[0]), file] })
   }
   return found
 }
