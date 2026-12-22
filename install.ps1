@@ -1,6 +1,6 @@
 # Installs nextshift on Windows. Read it before you run it: it only checks Node.js, downloads the program from GitHub
 # into a new temporary folder and runs its "install".
-param([string]$Zip = 'https://github.com/OWNER/nextshift/archive/refs/tags/v0.1.0.zip')
+param([string]$Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.0.zip')
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'

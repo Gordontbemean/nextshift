@@ -27,13 +27,13 @@ If your chat is already in the right project, the work goes on right there. If n
 You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. In PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
 ```
 
 macOS and Linux (not tried yet):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | sh
 ```
 
 You would rather not run a script from the internet? Download the repository, look at it, and run `node bin/nextshift.js install` in its folder. There are no dependencies.

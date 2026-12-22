@@ -27,13 +27,13 @@ Claude Code 额度用完了，或者服务出问题了，任务只做了一半�
 需要 [Node.js](https://nodejs.org) 20 或更新的版本、Claude Code，以及 Codex 或 Antigravity（有一个就行）。在 PowerShell 里运行：
 
 ```powershell
-irm https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
 ```
 
 macOS 和 Linux（还没试过）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | sh
 ```
 
 不想直接运行网上的脚本？下载整个仓库，看过以后在文件夹里运行 `node bin/nextshift.js install`。它不依赖任何别的包。
