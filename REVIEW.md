@@ -30,7 +30,10 @@ Another AI reviewed the code of Claude in several rounds (Codex, and Gemini for 
 - Three takeovers of made-up practice chats, by the author, seen in screenshots: Codex 0.179.0 in a new Terminal window, Antigravity 1.6.1 in a new Terminal window, and the words "take over" in a new chat of the Antigravity app. Each one named the task and the limits and waited for the yes. After that each folder held only the one file of its task.
 - After the release: the Chinese install line from GitHub, over an older install of the same version. It ended with 安装完成 (installed).
 
-**Not tried**
-- Linux.
-- On a Mac: version 0.1.1 by a person, the English version, and the uninstall of a real install.
+**Tried on GitHub, by the automatic tests of version 0.1.1**
+- On Windows and Ubuntu with Node.js 20, 22 and 24, and on macOS with Node.js 20 and 22 (GitHub had no free Mac for 24 at that time): all tests, whole takeovers with a made-up `codex` in both languages, and the install and uninstall with the installers. The Mac there did not let nextshift open a window in Terminal, so this one step did not run on macOS.
+
+**Not tried by a person**
+- Linux with a real Codex or Antigravity.
+- On a Mac: version 0.1.1, the English version, and the uninstall of a real install.
 - "take over" in Codex and 接手 in Antigravity. Only the other word was tried in each.

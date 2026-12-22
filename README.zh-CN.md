@@ -8,7 +8,7 @@
 
 Claude Code 额度用完了，或者服务出问题了，任务只做了一半，换一个 AI 又得从头讲起。nextshift 会读 Claude Code 本来就存在你电脑上的聊天，先让你看要交出去的内容，你同意后，另一个 AI 才接着做。你说过的话会原样带过去，包括限制，比如「不要 commit」「别动测试」「只改登录页」。
 
-> 0.1 版。正式支持 Windows。也在一台 M1 芯片的 Mac 上试过：Codex 和 Antigravity 都接手了小的练习任务，在它们的 App 里和新的终端窗口里都试过。Linux 的代码写好了，但还没人试过。
+> 0.1 版。正式支持 Windows。也在一台 M1 芯片的 Mac 上试过：Codex 和 Antigravity 都接手了小的练习任务，在它们的 App 里和新的终端窗口里都试过。Linux 只跑过自动测试，还没有人用真的 Codex 或 Antigravity 试过。
 
 ## 过程
 
@@ -50,7 +50,7 @@ $env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemea
 
 ### Mac
 
-打开「终端」，粘贴这一行。Linux 也用这一行，但还没人在 Linux 上试过：
+打开「终端」，粘贴这一行。Linux 也用这一行，但在 Linux 上只跑过自动测试：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.sh | NEXTSHIFT_LANGUAGE=zh sh
