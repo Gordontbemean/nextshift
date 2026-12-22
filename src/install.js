@@ -220,13 +220,13 @@ export function uninstall() {
   const folders = (Array.isArray(m.folders) ? m.folders : []).filter(x => mine.has(x) && x !== os.homedir())
   for (const x of folders.sort((a, b) => b.length - a.length)) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ }
   if (hand.length) return ['PROBLEMS', [...notes, ...hand, `Then run this again. The program in ${home()} stays until then.`].join('\n')]
-  // First the notes. Then the whole program goes to another name in one step: until that works, this command can run again.
+  // First the notes and the settings: a left over "preview off" must not count for a later install. Then the whole program goes to another name in one step: until that works, this command can run again.
   const gone = path.join(home(), 'app.removed-' + Date.now())
   try {
-    for (const file of handoverFiles().flatMap(x => x.files)) fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 })
+    for (const file of [...handoverFiles().flatMap(x => x.files), path.join(home(), 'config.json')]) fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 })
     if (fs.existsSync(appFolder())) fs.renameSync(appFolder(), gone)
   } catch (e) { return ['PROBLEMS', [...notes, `Something is still in use (${e.code}): ${e.path ?? ''}. Close it and run this again.`].join('\n')] }
-  for (const file of [path.join(home(), 'config.json'), manifestFile()]) try { fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 }) } catch { notes.push(`${file} is in use. Delete it yourself.`) }
+  try { fs.rmSync(manifestFile(), { force: true, maxRetries: 5, retryDelay: 200 }) } catch { notes.push(`${manifestFile()} is in use. Delete it yourself.`) }
   if (fs.existsSync(gone) && removeApp(gone, m.files)) notes.push(`You put or changed something in the folder of the program, or it is still in use. It is in ${gone}`)
   emptyFolders(home(), ['state', 'notes'])
   if (fs.existsSync(home())) notes.push(`${home()} stays, because it holds files that nextshift did not make or could not delete.`)

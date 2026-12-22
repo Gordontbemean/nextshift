@@ -385,3 +385,13 @@ if (process.platform === 'win32') test('PowerShell gives the project name back a
   const code = Buffer.from('[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write(' + line + ')', 'utf16le').toString('base64')
   assert.equal(cp.spawnSync(shell, ['-NoProfile', '-EncodedCommand', code], { encoding: 'utf8', windowsHide: true }).stdout, asked)
 })
+test('notes that the user changed yesterday stay', async () => {
+  const old = new Date(Date.now() - 8 * 86400_000), mine = '0123456789abcdef', note = join(root, 'notes', mine + '.md')
+  saveState(mine, { to: 'codex', status: 'ready' })
+  fs.utimesSync(join(root, 'state', mine + '.json'), old, old)
+  fs.mkdirSync(join(root, 'notes'))
+  fs.writeFileSync(note, 'changed')
+  setPreview(false)
+  await run()
+  assert.equal(fs.readFileSync(note, 'utf8'), 'changed')
+})

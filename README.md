@@ -1,5 +1,7 @@
 # nextshift
 
+> **DRAFT, not fully reviewed.** Three small fixes came after the last review: see `REVIEW.md`.
+
 **Claude Code stopped in the middle of your task? Say `take over` in Codex or Antigravity, and it goes on.**
 
 [中文说明](README.zh-CN.md)
@@ -15,6 +17,8 @@ Claude Code runs out of quota, or it is down. Your task is half done, and the ne
 3. You press **Share**, or **Cancel**. Before that, the other AI gets no text from nextshift.
 4. The AI says what it understood: the task, where it stands, your limits. It waits for your yes.
 5. It works. Before each commit, push or delete it asks you.
+
+The other AI may need your permission to run the command. In an automatic mode it can refuse on its own; then start it in a terminal: `node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex` (or `agy`).
 
 If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project.
 

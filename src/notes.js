@@ -21,11 +21,12 @@ const SECRETS = [
  * After "=" or in quotes it is a value, also without a digit.
  */
 function isWish(m, before) {
-  const quoted = /^["']/.test(m), text = m.replace(/^["']|["']$/g, '').trim()
+  const quoted = /^["']/.test(m), text = m.replace(/^["'*_`“”‘]+|["'*_`“”’]+$/g, '').trim(), value = /=\s*$/.test(before)
+  if (value) return quoted && /\s/.test(text) && !/\d/.test(text)
   if (/^(?:不|别|勿|禁|请|只|必|要|应)/.test(text)) return true
   if (/\d/.test(text)) return false
   if (quoted) return /\s/.test(text)
-  return !/=\s*$/.test(before) && /^[\p{L}\p{M}'’.!?。！？…-]+$/u.test(text)
+  return /^[\p{L}\p{M}'’.!?。！？…-]+$/u.test(text)
 }
 
 function scan(text) {

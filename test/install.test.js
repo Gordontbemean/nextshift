@@ -327,3 +327,15 @@ test('the program is in use at uninstall: it can run again', t => {
   expect(uninstall(), 'REMOVED')
   assert.ok(!fs.existsSync(root))
 })
+test('the settings are in use at uninstall: no REMOVED, and it can run again', t => {
+  both()
+  expect(install(), 'INSTALLED')
+  put(join(root, 'config.json'), '{"preview":false}')
+  const rm = fs.rmSync
+  const busy = t.mock.method(fs, 'rmSync', (f, ...args) => { if (basename(String(f)) === 'config.json') throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rm(f, ...args) })
+  expect(uninstall(), 'PROBLEMS')
+  assert.ok(fs.existsSync(app))
+  busy.mock.restore()
+  expect(uninstall(), 'REMOVED')
+  assert.ok(!fs.existsSync(root))
+})

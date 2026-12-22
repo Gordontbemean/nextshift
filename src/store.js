@@ -68,7 +68,7 @@ export function saveNotes(id, notes, older) {
   }
 }
 
-const isOurs = file => { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); return typeof s.to === 'string' && typeof s.status === 'string' } catch { return false } }
+const isOurs = file => { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); return ['codex', 'agy'].includes(s.to) && typeof s.status === 'string' } catch { return false } }
 /** The files of all handovers: the state, and the notes that belong to it. Another file with such a name is one of the user. */
 export function handoverFiles() {
   const folder = path.join(home(), 'state'), found = []
@@ -77,7 +77,8 @@ export function handoverFiles() {
     const file = path.join(folder, name), s = fs.lstatSync(file, { throwIfNoEntry: false })
     if (!FILES.state.test(name) || !s?.isFile() || !isOurs(file)) continue
     const notes = Object.values(notesFiles(name.slice(0, 16))).filter(f => fs.lstatSync(f, { throwIfNoEntry: false })?.isFile())
-    found.push({ time: s.mtimeMs, files: [...notes, file] })
+    // The user can have changed the notes later: the newest of the files counts.
+    found.push({ time: Math.max(s.mtimeMs, ...notes.map(f => fs.statSync(f).mtimeMs)), files: [...notes, file] })
   }
   return found
 }

@@ -97,9 +97,9 @@ test('steps reveal neither commands nor external paths, including in description
   assert.doesNotMatch(step({ command, description: 'check ' + file_path }), /private-path/)
 })
 test('a wish after the word password stays a wish', () => {
-  for (const s of ['password: cannot log it', 'password: shouldn’t log it', '密码：禁止传到S3。', 'password: NEVER log it', 'the password is not for the log', 'token: "do not commit it"', '密码是不要提交的', 'password: keep it local'])
+  for (const s of ['password: **NEVER** log it', 'password: “never” log it', '密码："不要提交"', 'password: cannot log it', 'password: shouldn’t log it', '密码：禁止传到S3。', 'password: NEVER log it', 'the password is not for the log', 'token: "do not commit it"', '密码是不要提交的', 'password: keep it local'])
     assert.deepEqual(mask(s), [s, 0])
-  for (const s of ['password: never1234', 'password=hunter', '"password": "hunter"', 'password: hunter!2']) assert.equal(mask(s)[1], 1, s)
+  for (const s of ['password: never1234', '密码=别外传123。', 'password="别外传123"', 'password=hunter', '"password": "hunter"', 'password: hunter!2']) assert.equal(mask(s)[1], 1, s)
 })
 test('the second file, then the main file, is the order of the chat', () => {
   const lift = 'I lift the limit on tests.'

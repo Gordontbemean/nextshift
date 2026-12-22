@@ -1,5 +1,7 @@
 # nextshift
 
+> **草稿，还没有完全审查。** 最后一次审查之后又改了三处小问题，见 `REVIEW.md`（英文）。
+
 **Claude Code 干到一半停了？在 Codex 或 Antigravity 里说一句「接手」，它就接着做。**
 
 [English](README.md)
@@ -15,6 +17,8 @@ Claude Code 额度用完了，或者服务出问题了，任务只做了一半�
 3. 点「同意交给它」或「取消」。在这之前，另一个 AI 从 nextshift 拿不到任何聊天内容。
 4. 它先说出自己理解的任务、进度和你的限制，等你回一个「好」。
 5. 开始干活。每次 commit、push、删除之前都会问你。
+
+另一个 AI 可能要你批准它运行命令。在自动模式下它也可能自己拒绝，那就在终端里启动：`node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex`（或 `agy`）。
 
 如果当前对话已经在那个项目里，就直接接着做；不在，就在项目里开一个新窗口。
 
