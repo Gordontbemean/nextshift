@@ -92,7 +92,8 @@ test('both AIs, override, repeated install, doctor, byte-exact removal including
   }
   expect(doctor(), 'OK')
   put(join(root, 'config.json'), '{}')
-  put(join(root, 'notes', '0123456789abcdef.md'), 'mine')
+  put(join(root, 'notes', '0123456789abcdef.md'), 'x')
+  put(join(root, 'state', '0123456789abcdef.json'), '{"to":"codex","status":"ready"}')
   expect(uninstall(), 'REMOVED')
   assert.deepEqual(tree(), before)
 })
@@ -204,12 +205,18 @@ test('files that nextshift did not make: refused before, kept after', () => {
     refused()
     fs.rmSync(root, { recursive: true })
   }
+  put(join(root, 'notes', '2026122210300000.md'), 'my own')
+  refused()
+  fs.rmSync(root, { recursive: true })
   put(join(root, 'notes', '0123456789abcdef.md'), 'from a try before the install')
+  put(join(root, 'state', '0123456789abcdef.json'), '{"to":"codex","status":"ready"}')
   expect(install(), 'INSTALLED')
-  const own = [join(root, 'notes', 'family.txt'), join(root, 'app', 'src', 'mine.js')]
-  for (const f of own) put(f, 'mine')
+  for (const f of [join(root, 'notes', '2026122210300000.md'), join(root, 'app', 'src', 'mine.js'), join(root, 'app', 'src', 'notes.js')]) put(f, 'mine')
   assert.match(expect(uninstall(), 'REMOVED'), /stays/)
-  assert.deepEqual(tree(root), [['app', [['src', [['mine.js', tree(join(root, 'app', 'src'))[0][1]]]]]], ['notes', [['family.txt', tree(join(root, 'notes'))[0][1]]]]])
+  const mine = Buffer.from('mine').toString('base64'), left = tree(root)
+  assert.match(left[0][0], /^app\.removed-/)
+  assert.deepEqual([left[0][1], left[1]], [[['src', [['mine.js', mine], ['notes.js', mine]]]], ['notes', [['2026122210300000.md', mine]]]])
+  assert.equal(left.length, 2)
 })
 test('changed skills are kept at every install and never replace each other', () => {
   both()
@@ -266,4 +273,57 @@ test('a junction inside .nextshift blocks install and uninstall', () => {
   link(target, join(root, 'notes'))
   expect(uninstall(), 'FAILED')
   assert.equal(read(join(target, '0123456789abcdef.md')), 'mine')
+})
+test('marks from somebody else in the new CODEX_HOME are not ours either', () => {
+  both()
+  expect(install(), 'INSTALLED')
+  process.env.CODEX_HOME = join(home, 'other')
+  put(join(home, 'other', 'AGENTS.md'), start + '\nmine\n' + end)
+  refused()
+})
+test('the old CODEX_HOME became a link: no install that forgets it', () => {
+  both()
+  process.env.CODEX_HOME = join(home, 'config')
+  put(join(home, 'config', 'AGENTS.md'), original)
+  expect(install(), 'INSTALLED')
+  fs.renameSync(join(home, 'config'), join(home, 'moved'))
+  link(join(home, 'moved'), join(home, 'config'))
+  delete process.env.CODEX_HOME
+  refused()
+  assert.match(expect(uninstall(), 'PROBLEMS'), /by hand/)
+})
+if (process.platform === 'win32') test('the same CODEX_HOME in other letters keeps its part', () => {
+  put(join(home, 'Config', 'AGENTS.md'), original)
+  for (const x of ['Config', 'config']) {
+    process.env.CODEX_HOME = join(home, x)
+    expect(install(), 'INSTALLED')
+    assert.equal(read(join(home, 'Config', 'AGENTS.md')).split(start).length, 2)
+  }
+  expect(uninstall(), 'REMOVED')
+  assert.equal(read(join(home, 'Config', 'AGENTS.md')), original)
+})
+test('a junction inside the program: nothing behind it is deleted', () => {
+  for (const again of [install, uninstall]) {
+    both()
+    expect(install(), 'INSTALLED')
+    const outside = join(home, 'my-scripts'), src = join(root, 'app', 'src')
+    fs.cpSync(src, outside, { recursive: true })
+    fs.rmSync(src, { recursive: true })
+    link(outside, src)
+    const before = tree(outside)
+    again()
+    assert.deepEqual(tree(outside), before)
+    fs.rmSync(home, { recursive: true })
+  }
+})
+test('the program is in use at uninstall: it can run again', t => {
+  both()
+  expect(install(), 'INSTALLED')
+  const before = tree(join(root, 'app')), rename = fs.renameSync
+  const busy = t.mock.method(fs, 'renameSync', (a, b) => { if (a === join(root, 'app')) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rename(a, b) })
+  expect(uninstall(), 'PROBLEMS')
+  assert.deepEqual(tree(join(root, 'app')), before)
+  busy.mock.restore()
+  expect(uninstall(), 'REMOVED')
+  assert.ok(!fs.existsSync(root))
 })

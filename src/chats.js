@@ -114,7 +114,7 @@ export function readChat(file) {
           // The answer of the user to a question of Claude is no work of Claude.
           active ||= !questions.has(b.tool_use_id)
           results.add(b.tool_use_id)
-          if (questions.has(b.tool_use_id) && !b.is_error) {
+          if (questions.has(b.tool_use_id) && !b.is_error && words(b.content ?? '')) {
             answered = true
             said.push(['USER', '[answer to a question of Claude] ' + words(b.content)])
           }
@@ -123,7 +123,7 @@ export function readChat(file) {
           if (name === 'AskUserQuestion') questions.add(b.id)
           if (/(^TodoWrite|update_plan)$/.test(name)) c.tasks = Array.isArray(tasks) ? tasks.map(object) : c.tasks
           // No commands, no descriptions and no paths outside the project: they can hold something private.
-          else steps.push([b.id, name, String(input.file_path ?? '')])
+          else steps.push([b.id, name, input.file_path ? path.resolve(r.cwd ?? '', String(input.file_path)) : ''])
         } else if (b.type === 'text' && r.type === 'assistant' && words(b.text ?? '')) texts.push(String(b.text))
       }
     }
@@ -149,7 +149,12 @@ export function readChat(file) {
     // Claude was started in a general folder and went into the project later.
     const place = lastFolder && !isGeneral(lastFolder) ? lastFolder : worked
     if (place) c.folder = projectOf(place)
-  } else if (first && (!lastFolder || isInside(lastFolder, first))) c.folder = projectOf(first) // Claude can have been started in a folder inside the project
+  } else if (first && (!lastFolder || isInside(lastFolder, first))) c.folder = first
+  if (c.folder && !isGeneral(c.folder)) {
+    // Claude can work in a folder inside the project. A Git folder around everything, like the home folder, is no project.
+    const whole = projectOf(c.folder)
+    if (!isGeneral(whole)) c.folder = whole
+  }
   const top = c.folder
   c.steps = steps.slice(-25).map(([id, name, target]) => [name, inner(target, top), results.has(id)])
   return c

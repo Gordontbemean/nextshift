@@ -1,21 +1,22 @@
 // One handover, from "take over" to the notes that the next AI reads.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import path from 'node:path'
+import os from 'node:os'
 import { findChat, isInside } from './chats.js'
 import { AIS, RULES, isFresh, makeNotes, mask } from './notes.js'
 import { preview } from './preview.js'
 import { beat, checkId, clean, newId, notesFiles, previewIsOn, readState, reason, saveNotes, saveState, silence, Told } from './store.js'
 import { findProgram, openBrowser, openTerminal } from './system.js'
 
-const SHARED = ['ready', 'opening', 'window', 'opened', 'manual']
-const LIVE = { starting: 90, asking: 15, unseen: 15, opening: 15 } // seconds without a sign of life. Reading many chats can take a while
+const SHARED = ['shared', 'ready', 'opening', 'window', 'opened', 'manual']
+const LIVE = { starting: 90, asking: 15, unseen: 15, shared: 15, opening: 15 } // seconds without a sign of life. Reading many chats can take a while
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const wish = id => `Use the skill nextshift. The user agreed to share the notes with the id ${id}. Run its command notes ${id} and follow what it prints.`
 
 /** The start of a command, for PowerShell and for sh. */
 export const command = app => (/[$`]/.test(app) ? `node '${app.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''")}'` : `node "${app}"`)
-const literal = text => `'${text.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''")}'`
+// PowerShell takes the curly ones as quotes too.
+const literal = text => `'${process.platform === 'win32' ? text.replace(/['\u2018-\u201b]/g, '$&$&') : text.replaceAll("'", "'\\''")}'`
 
 /** What a status means: [last line, text for the AI]. Before the yes of the user it never says anything about the chat. */
 export function describe(id, s, app) {
@@ -29,6 +30,8 @@ export function describe(id, s, app) {
     case 'unseen': return ['WAITING', `The page did not open in the browser yet. If the user sees no page, ask the user to run this in a terminal of their own, in the current folder of this chat: ${node} start --to ${s.to}${s.asked ? ' --project ' + literal(s.asked) : ''}\n${again}`]
     case 'cancelled': return ['CANCELLED', 'The user did not agree. Nothing was shared. Do not try another way.']
     case 'expired': return ['EXPIRED', 'Nobody decided within 30 minutes. Nothing was shared.']
+    case 'shared': return ['WAITING', `The user agreed.\n${again}`]
+    case 'unknown': return ['MANUAL', `The user agreed, but the process that opens the window has ended. If a new window is open in the project, the work goes on there. If not: ${where}`]
     case 'opening': return ['WAITING', `The user agreed. A new window is opening in the project.\n${again}`]
     case 'window': return ['WINDOW', `A new window was started in the project, but the AI there did not take the notes yet. Tell the user to look at it: it can ask for a sign-in or if the folder can be trusted. If there is no such window: ${where}`]
     case 'opened': return ['OPENED', `The work goes on in the new window. Tell the user this and do nothing else here. Project: ${s.project}`]
@@ -102,13 +105,13 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     clean()
     const chat = findChat({ cwd, project })
     if (!fs.statSync(chat.folder, { throwIfNoEntry: false })?.isDirectory()) throw new Told('The folder of this project does not exist any more.')
-    const { notes, older, masked } = makeNotes(chat, to)
+    const { notes, older, masked, doubt } = makeNotes(chat, to)
     const agreed = { to, project: chat.folder }
     const save = texts => {
       if (gone()) throw new Told('nextshift was taken out meanwhile.')
       saveNotes(id, texts.notes, texts.older)
       agreed.older = !!texts.older
-      try { put({ ...agreed, status: 'opening' }) } catch (e) {
+      try { if (put({ ...agreed, status: 'shared' }) !== 'shared') throw new Told('nextshift was taken out meanwhile.') } catch (e) {
         for (const file of Object.values(notesFiles(id))) fs.rmSync(file, { force: true })
         throw e
       }
@@ -117,6 +120,7 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     if (previewIsOn()) {
       const warnings = []
       if (isFresh(chat)) warnings.push('Claude worked in this chat less than three minutes ago. Stop it there first, or two AIs change the same files. Claude 刚才还在工作，请先停下它。')
+      if (doubt) warnings.push(`${doubt} places after a word like "password" hold ordinary words. They are not masked: look at them. 有 ${doubt} 处「密码」后面是普通文字，没有遮住，请自己看一下。`)
       if (chat.broken) warnings.push(`${chat.broken} entries of the chat could not be read. 有 ${chat.broken} 条记录读不出来，可能缺内容。`)
       if (mask(chat.folder)[1]) warnings.push('The path of the project looks like it holds a password. The AI gets this path as it is, because it works there. 项目路径里好像有密码，而 AI 会看到完整路径。')
       let seen = false
@@ -144,7 +148,7 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
 export function startWorker(app, { to, project, cwd, newWindow }) {
   const id = newId()
   saveState(id, { to, asked: project, status: 'starting' })
-  const child = spawn(process.execPath, [app, 'worker', id, JSON.stringify({ to, project, cwd, newWindow })], { detached: true, stdio: 'ignore', windowsHide: true, cwd: path.dirname(app) })
+  const child = spawn(process.execPath, [app, 'worker', id, JSON.stringify({ to, project, cwd, newWindow })], { detached: true, stdio: 'ignore', windowsHide: true, cwd: os.homedir() })
   return new Promise(resolve => {
     child.once('error', () => { saveState(id, { to, status: 'failed', why: 'The second process could not start. Nothing was shared.' }); resolve(id) })
     child.once('spawn', () => { child.unref(); resolve(id) })
@@ -160,8 +164,9 @@ export async function waitFor(id, ms = 45_000) {
       await sleep(3_000) // the computer can have been asleep
       s = readState(id)
       if (s && silence(id) > (LIVE[s.status] ?? Infinity)) {
-        // Then the notes are there, and the window can be there or not.
-        if (s.status === 'opening') return { ...s, status: 'window' }
+        // Then the notes are there. No window was tried yet, or it is not known.
+        if (s.status === 'shared') return { ...s, status: 'manual' }
+        if (s.status === 'opening') return { ...s, status: 'unknown' }
         return { ...s, status: 'failed', why: 'The process that shows the page has ended before the user decided. Ask the user to start again.' }
       }
     }

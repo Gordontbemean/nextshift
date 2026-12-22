@@ -17,7 +17,7 @@ export function checkId(id) {
   return id
 }
 
-export const FILES = { state: /^[0-9a-f]{16}\.json$/, notes: /^[0-9a-f]{16}(?:-older)?\.md$/ }
+const FILES = { state: /^[0-9a-f]{16}\.json$/ }
 export const isLink = file => !!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
 
 /** One step: nobody reads half of a file. */
@@ -68,18 +68,23 @@ export function saveNotes(id, notes, older) {
   }
 }
 
-/** Notes and states older than seven days go away. */
-export function clean(now = Date.now()) {
-  if (isLink(home())) return
-  for (const place of ['notes', 'state']) {
-    const folder = path.join(home(), place)
-    if (isLink(folder)) continue
-    for (const name of fs.existsSync(folder) ? fs.readdirSync(folder) : []) {
-      if (!FILES[place].test(name)) continue
-      const file = path.join(folder, name), s = fs.statSync(file, { throwIfNoEntry: false })
-      if (s?.isFile() && now - s.mtimeMs > 7 * DAY) fs.rmSync(file, { force: true })
-    }
+const isOurs = file => { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); return typeof s.to === 'string' && typeof s.status === 'string' } catch { return false } }
+/** The files of all handovers: the state, and the notes that belong to it. Another file with such a name is one of the user. */
+export function handoverFiles() {
+  const folder = path.join(home(), 'state'), found = []
+  if ([home(), folder, path.join(home(), 'notes')].some(isLink) || !fs.existsSync(folder)) return found
+  for (const name of fs.readdirSync(folder)) {
+    const file = path.join(folder, name), s = fs.lstatSync(file, { throwIfNoEntry: false })
+    if (!FILES.state.test(name) || !s?.isFile() || !isOurs(file)) continue
+    const notes = Object.values(notesFiles(name.slice(0, 16))).filter(f => fs.lstatSync(f, { throwIfNoEntry: false })?.isFile())
+    found.push({ time: s.mtimeMs, files: [...notes, file] })
   }
+  return found
+}
+
+/** Handovers without a change for seven days go away. */
+export function clean(now = Date.now()) {
+  for (const { time, files } of handoverFiles()) if (now - time > 7 * DAY) for (const file of files) fs.rmSync(file, { force: true })
 }
 
 const configFile = () => path.join(home(), 'config.json')

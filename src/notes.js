@@ -15,21 +15,37 @@ const SECRETS = [
   /(?<=(?:密码|口令|密钥)\s*(?:是|为|[:：=])\s*)[^\s，。；、,;]{3,}/g,
 ]
 
-// "password: NEVER log it" is a wish of the user and no password. Without the word the wish would turn into its opposite.
-const WISHES = new Set('a all always an any are as ask at be before but by can check commit comes delete do does dont expose for from get give has hide if in is it keep leave leaked local log lost make mask may missing must needs never no none not nothing of on only or please print private push read remains remove required rotate safe save secret send set share should show stays store that the them there this to until use very via was when where will with without wrong you your'.split(' '))
-function isWish(m) {
-  const text = m.replace(/^["']|["']$/g, '').trim()
+/**
+ * "password: cannot log it" is a wish of the user and no password. Masked, it would turn into its opposite.
+ * So ordinary words after "password:" or "密码是" stay as they are, and the page tells the user to look at them.
+ * After "=" or in quotes it is a value, also without a digit.
+ */
+function isWish(m, before) {
+  const quoted = /^["']/.test(m), text = m.replace(/^["']|["']$/g, '').trim()
+  if (/^(?:不|别|勿|禁|请|只|必|要|应)/.test(text)) return true
   if (/\d/.test(text)) return false
-  if (/^(?:不|别|勿|禁|请|只|必|要|应|由|没|未|无|在|放|存)/.test(text)) return true
-  return WISHES.has(text.split(/\s/)[0].toLowerCase().replace(/[^a-z]/g, ''))
+  if (quoted) return /\s/.test(text)
+  return !/=\s*$/.test(before) && /^[\p{L}\p{M}'’.!?。！？…-]+$/u.test(text)
+}
+
+function scan(text) {
+  let count = 0, left = 0
+  // The first four show a key by its own form, the others by the word before it.
+  for (const [i, x] of SECRETS.entries()) {
+    text = text.replace(x, (m, at, all) => {
+      if (m.includes(MASK) || m === '[masked') return m
+      if (i > 3 && isWish(m, all.slice(Math.max(0, at - 9), at))) { left++; return m }
+      count++
+      return MASK
+    })
+  }
+  return { text, count, left }
 }
 
 /** Hides what looks like a password or key. Returns [text, how many]. It cannot find everything. */
 export function mask(text) {
-  let count = 0
-  // The first four show a key by its own form, the others by the word before it.
-  for (const [i, x] of SECRETS.entries()) text = text.replace(x, m => (m.includes(MASK) || m === '[masked' || (i > 3 && isWish(m)) ? m : (count++, MASK)))
-  return [text, count]
+  const { text: out, count } = scan(text)
+  return [out, count]
 }
 
 export const AIS = {
@@ -58,20 +74,23 @@ export function isFresh(c, now = Date.now()) {
   return age > -60 && age < 180
 }
 
-/** Returns { notes, older, masked }. older: messages of the user that did not fit, or ''. */
+/** Returns { notes, older, masked, doubt }. older: messages that did not fit, or ''. doubt: places after "password" that stay as they are. */
 export function makeNotes(c, to, now = Date.now()) {
-  let masked = 0
-  const safe = text => { const [t, n] = mask(String(text)); masked += n; return t }
-  const said = c.said.map(([who, text]) => [who, who === 'USER' ? safe(text) : quote(safe(text))]) // before anything is cut
+  let masked = 0, doubt = 0
+  const safe = text => { const r = scan(String(text)); masked += r.count; doubt += r.left; return r.text }
+  const said = c.said.map(([who, text]) => [who, safe(text)]) // before anything is cut
+  // The marks against false titles come after the cut, or the cut could take them away.
+  const entry = (who, text, start = '', end = '') => `${TITLES[who]}:\n${start}${who === 'USER' ? text : quote(text)}${end}`
   const kept = [], older = [], lost = { CLAUDE: 0, others: 0 }
   let answers = 0
   const size = { USER: 0, 'NOT SURE': 0 }
   let full = false
-  for (let [who, text] of said.reverse()) {
+  for (const [who, text] of said.reverse()) {
     if (who === 'CLAUDE') {
       answers += Math.min(text.length, EACH)
       if (full || answers > ANSWERS) { lost.CLAUDE++; continue }
-      if (text.length > EACH) text = '[the start is cut]\n' + text.slice(-EACH)
+      kept.push(text.length > EACH ? entry(who, text.slice(-EACH), '[the start is cut]\n') : entry(who, text))
+      continue
     } else {
       // Unclear messages have a limit of their own, so that they push out no message of the user before.
       const first = !size[who]
@@ -81,14 +100,14 @@ export function makeNotes(c, to, now = Date.now()) {
         full = true
         let cut = text.length - WORDS
         if (/[\uDC00-\uDFFF]/.test(text[cut])) cut++ // not through the middle of a letter
-        older.push(`${TITLES[who]}:\n${text.slice(0, cut)}\n[the end of this message is the first one in the main file]`)
-        kept.push(`${TITLES[who]}:\n[the start of this message is the last one in the second file]\n${text.slice(cut)}`)
+        older.push(entry(who, text.slice(0, cut), '', '\n[the end of this message is the first one in the main file]'))
+        kept.push(entry(who, text.slice(cut), '[the start of this message is the last one in the second file]\n'))
         lost.others++
         continue
       }
-      if (full || size[who] > WORDS) { full = true; lost.others++; older.push(`${TITLES[who]}:\n${text}`); continue }
+      if (full || size[who] > WORDS) { full = true; lost.others++; older.push(entry(who, text)); continue }
     }
-    kept.push(`${TITLES[who]}:\n${text}`)
+    kept.push(entry(who, text))
   }
   const parts = [`# Handover from Claude Code to ${AIS[to].name}`, `Project: ${safe(c.folder)}\nLast entry of the chat: ${c.saved || 'unknown'}\nLeft out here: ${lost.CLAUDE} older answers of Claude, ${lost.others} older messages of the user.`]
   if (isFresh(c, now)) parts.push('WARNING: Claude worked in this chat less than three minutes before these notes. It can still be working. Ask the user to stop it there first: two AIs would change the same files.')
@@ -99,5 +118,5 @@ export function makeNotes(c, to, now = Date.now()) {
   if (c.summary) parts.push('SUMMARY of an older part of the chat, written by Claude:\n' + quote(safe(c.summary)))
   parts.push(...kept.reverse())
   if (c.steps.length) parts.push('LAST STEPS of Claude, the newest at the end:\n' + c.steps.map(([name, what, done]) => `- ${safe(name)}${what ? ': ' + safe(what).replace(/\s+/g, ' ') : ''}${done ? '' : '   [no result: it can be half done]'}`).join('\n'))
-  return { notes: parts.join('\n\n') + '\n', older: older.length ? older.reverse().join('\n\n') + '\n' : '', masked }
+  return { notes: parts.join('\n\n') + '\n', older: older.length ? older.reverse().join('\n\n') + '\n' : '', masked, doubt }
 }

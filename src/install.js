@@ -4,9 +4,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chatFiles, claudeFolder } from './chats.js'
+import { chatFiles, claudeFolder, plain } from './chats.js'
 import { command } from './handover.js'
-import { FILES, home, previewIsOn, writeFile } from './store.js'
+import { handoverFiles, home, previewIsOn, writeFile } from './store.js'
 import { findProgram } from './system.js'
 
 const SOURCE = fileURLToPath(new URL('..', import.meta.url))
@@ -47,16 +47,21 @@ function readManifest() {
   } catch { return null }
 }
 
-/** The files of one of our folders that nextshift made there itself. Everything else belongs to the user. */
-function ourFiles(m) {
-  const list = (Array.isArray(m?.files) ? m.files : []).filter(x => typeof x === 'string' && /^(?:(?:bin|src|skill)\/[\w.-]+|package\.json|LICENSE)$/.test(x)).map(x => ['app', x])
-  for (const place of ['state', 'notes']) {
-    const folder = path.join(home(), place)
-    if (fs.existsSync(folder)) for (const x of fs.readdirSync(folder)) if (FILES[place].test(x)) list.push([place, x])
+/**
+ * Deletes the files of one version of the program. Only files that are still as nextshift made them, and never through a link.
+ * What stays belongs to the user, or is in use. Returns whether something stays.
+ */
+function removeApp(folder, files) {
+  if (!link(folder)) for (const [x, made] of Object.entries(files && typeof files === 'object' ? files : {})) {
+    const file = path.join(folder, x)
+    if (!/^(?:(?:bin|src|skill)\/[\w.-]+|package\.json|LICENSE)$/.test(x) || link(file)) continue
+    try { if (hash(fs.readFileSync(file)) === made) fs.rmSync(file, { maxRetries: 5, retryDelay: 200 }) } catch { /* gone, or in use */ }
   }
-  return list
+  emptyFolders(folder, ['bin', 'src', 'skill'])
+  return fs.existsSync(folder)
 }
 const emptyFolders = (top, parts) => { for (const x of [...parts.map(p => path.join(top, p)), top]) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ } }
+const same = (a, b) => plain(a) === plain(b)
 
 /** An unused name next to the skill for a version that the user changed. */
 function keep(file) {
@@ -96,30 +101,33 @@ export function install() {
   if (path.resolve(SOURCE) === path.resolve(appFolder())) problems.push('This is the installed copy. Run "install" from the downloaded folder.')
   for (const x of ['', 'app', 'app.next', 'app.last', 'state', 'notes', 'config.json', 'manifest.json']) { const l = link(path.join(home(), x)); if (l) problems.push(`${l} is a link to another place.`) }
   if (!problems.length && !old && fs.existsSync(home())) {
-    // A handover from the downloaded folder makes only these two. Settings of an unknown origin could turn the preview off.
-    const strange = fs.readdirSync(home()).flatMap(x => (FILES[x] ? fs.readdirSync(path.join(home(), x)).filter(y => !FILES[x].test(y)).map(y => path.join(x, y)) : [x]))
+    // A handover from the downloaded folder makes only its state and its notes. Settings of an unknown origin could turn the preview off.
+    const ours = handoverFiles().flatMap(x => x.files)
+    const strange = fs.readdirSync(home()).flatMap(x => (['state', 'notes'].includes(x) ? fs.readdirSync(path.join(home(), x)).map(y => path.join(x, y)).filter(y => !ours.includes(path.join(home(), y))) : [x]))
     if (strange.length) problems.push(`${home()} holds something that nextshift did not make: ${strange.slice(0, 3).join(', ')}`)
   }
   const plan = []
   for (const p of use) {
-    const file = path.join(p.skill, 'SKILL.md'), was = old?.rules?.[p.ai], bad = [file, p.rules].map(link).filter(Boolean)
+    const file = path.join(p.skill, 'SKILL.md'), before = old?.rules?.[p.ai], bad = [file, p.rules].map(link).filter(Boolean)
     if (bad.length) { problems.push(...bad.map(l => `${l} is a link to another place.`)); continue }
+    // Codex can read another file now than at the last install (CODEX_HOME). What we know of the old one says nothing about the new one.
+    const moved = !!before && (!ruleFile(before.file) || !same(before.file, p.rules)), was = moved ? null : before
+    if (moved && (!ruleFile(before.file) || link(before.file))) { problems.push(`${p.ai}: the last install wrote to ${before.file ?? 'a place that is not known'}, and that is a link now or not clear. Run "uninstall" first.`); continue }
     const now = read(file)
     if (fs.existsSync(p.skill) && !(old?.skills?.[p.ai] || now?.includes(OURS))) problems.push(`${p.skill} exists, and nextshift did not make it.`)
     const data = read(p.rules), marked = data && (data.includes(START) || data.includes(END))
     const clear = data && (marked && !was ? null : without(data, was?.added))
     if (data && !clear) problems.push(`${p.rules} already has marks of nextshift that this copy did not make, or has them more than once. Take them out by hand.`)
-    plan.push({ ...p, file, before: now, changed: !!now && hash(now) !== old?.skills?.[p.ai], data, clear: clear ?? Buffer.alloc(0), existed: was?.file === p.rules ? was.existed : !!data })
-    // Codex reads another file now than at the last install.
-    if (was && was.file !== p.rules && ruleFile(was.file) && !link(was.file)) {
-      const before = read(was.file), rest = before && without(before, was.added)
-      if (before && !rest) problems.push(`${was.file}: the marks of nextshift are not clear. Take that part out by hand.`)
-      else if (before && rest !== before) plan.at(-1).move = { file: was.file, before, rest }
+    plan.push({ ...p, file, before: now, changed: !!now && hash(now) !== old?.skills?.[p.ai], data, clear: clear ?? Buffer.alloc(0), existed: was ? was.existed : !!data })
+    if (moved) {
+      const text = read(before.file), rest = text && without(text, before.added)
+      if (text && !rest) problems.push(`${before.file}: the marks of nextshift are not clear. Take that part out by hand.`)
+      else if (text && rest !== text) plan.at(-1).move = { file: before.file, before: text, rest }
     }
   }
   if (problems.length) return ['FAILED', [...new Set(problems), 'Nothing was changed.'].join('\n')]
 
-  const undo = [], manifest = { made: 'nextshift', files: [], rules: { ...old?.rules }, skills: { ...old?.skills }, folders: old?.folders ?? [] }
+  const undo = [], manifest = { made: 'nextshift', files: {}, rules: { ...old?.rules }, skills: { ...old?.skills }, folders: old?.folders ?? [] }
   const folder = place => {
     const missing = []
     for (let x = place; !fs.existsSync(x); x = path.dirname(x)) missing.unshift(x)
@@ -137,7 +145,7 @@ export function install() {
     for (const x of [next, last]) if (fs.existsSync(x)) fs.renameSync(x, `${x}-${Date.now()}`)
     undo.push(() => fs.rmSync(next, { recursive: true, force: true }))
     for (const x of PARTS) fs.cpSync(path.join(SOURCE, x), path.join(next, x), { recursive: true })
-    manifest.files = PARTS.flatMap(x => (fs.statSync(path.join(next, x)).isDirectory() ? fs.readdirSync(path.join(next, x)).map(y => x + '/' + y) : [x]))
+    for (const x of PARTS.flatMap(x => (fs.statSync(path.join(next, x)).isDirectory() ? fs.readdirSync(path.join(next, x)).map(y => x + '/' + y) : [x]))) manifest.files[x] = hash(fs.readFileSync(path.join(next, x)))
     if (fs.existsSync(appFolder())) { fs.renameSync(appFolder(), last); undo.push(() => fs.renameSync(last, appFolder())) }
     undo.push(() => fs.rmSync(appFolder(), { recursive: true, force: true }))
     fs.renameSync(next, appFolder())
@@ -167,10 +175,11 @@ export function install() {
     return ['FAILED', `Something could not be written (${e.code ?? e.name}): ${e.path ?? ''}\n${left.length ? 'These places could not be put back: ' + left.join(', ') : 'Everything is as it was before.'}`]
   }
   // The new version is complete. The old one goes now, and what the user put there stays.
-  if (fs.existsSync(last)) {
-    for (const [place, x] of ourFiles(old)) if (place === 'app') try { fs.rmSync(path.join(last, x), { force: true }) } catch { /* named below */ }
-    emptyFolders(last, ['bin', 'src', 'skill'])
-    if (fs.existsSync(last)) notes.push(`Something in the folder of the old version is not from nextshift, or is still in use. It is in ${last}`)
+  if (fs.existsSync(last) && removeApp(last, old?.files)) {
+    const kept = `${last}-${Date.now()}`
+    let where = last
+    try { fs.renameSync(last, kept); where = kept } catch { /* in use */ }
+    notes.push(`You put or changed something in the folder of the old version, or it is still in use. It is in ${where}`)
   }
   const node = command(app())
   return ['INSTALLED', [...notes, `nextshift is ready for ${use.map(p => p.ai).join(' and ')}.\nOpen a new chat there and say: take over (or 接手)\nCheck it:    ${node} doctor\nTake it out: ${node} uninstall`].join('\n')]
@@ -211,13 +220,16 @@ export function uninstall() {
   const folders = (Array.isArray(m.folders) ? m.folders : []).filter(x => mine.has(x) && x !== os.homedir())
   for (const x of folders.sort((a, b) => b.length - a.length)) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ }
   if (hand.length) return ['PROBLEMS', [...notes, ...hand, `Then run this again. The program in ${home()} stays until then.`].join('\n')]
+  // First the notes. Then the whole program goes to another name in one step: until that works, this command can run again.
+  const gone = path.join(home(), 'app.removed-' + Date.now())
   try {
-    for (const [place, x] of ourFiles(m)) fs.rmSync(path.join(home(), place, x), { force: true, maxRetries: 5, retryDelay: 200 })
-    fs.rmSync(path.join(home(), 'config.json'), { force: true })
-    fs.rmSync(manifestFile(), { force: true })
-  } catch (e) { return ['PROBLEMS', [...notes, `A file is still in use (${e.code}): ${e.path ?? ''}. Close it and run this again.`].join('\n')] }
-  emptyFolders(home(), ['app/bin', 'app/src', 'app/skill', 'app', 'state', 'notes'])
-  if (fs.existsSync(home())) notes.push(`${home()} stays, because it holds files that nextshift did not make.`)
+    for (const file of handoverFiles().flatMap(x => x.files)) fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 })
+    if (fs.existsSync(appFolder())) fs.renameSync(appFolder(), gone)
+  } catch (e) { return ['PROBLEMS', [...notes, `Something is still in use (${e.code}): ${e.path ?? ''}. Close it and run this again.`].join('\n')] }
+  for (const file of [path.join(home(), 'config.json'), manifestFile()]) try { fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 }) } catch { notes.push(`${file} is in use. Delete it yourself.`) }
+  if (fs.existsSync(gone) && removeApp(gone, m.files)) notes.push(`You put or changed something in the folder of the program, or it is still in use. It is in ${gone}`)
+  emptyFolders(home(), ['state', 'notes'])
+  if (fs.existsSync(home())) notes.push(`${home()} stays, because it holds files that nextshift did not make or could not delete.`)
   return ['REMOVED', [...notes, 'nextshift is out, with its notes and settings. What Codex or Antigravity already read stays in their own chat history.'].join('\n')]
 }
 

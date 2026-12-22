@@ -121,3 +121,22 @@ test('Claude was started in a folder inside the project', () => {
   const c = findChat({ cwd: dir('A') })
   assert.deepEqual([c.file, c.folder], [a, dir('A')])
 })
+test('an empty answer to a question does not make a chat newer', () => {
+  const a = log('a', dir('one'), 1, user('do it'))
+  log('b', dir('two'), 5, bot(tool('q', 'AskUserQuestion')), user([result('q', '')], {}))
+  assert.equal(findChat({ cwd: dir('else') }).file, a)
+})
+test('the whole Git project, whatever folder the messages came from', () => {
+  dir('A', '.git')
+  const src = dir('A', 'src'), tests = dir('A', 'tests')
+  const two = log('a', src, 1, user('one'), { ...user('two'), cwd: tests })
+  assert.equal(readChat(two).folder, dir('A'))
+  assert.equal(readChat(log('u', src, 1, user('unclear', {}))).folder, dir('A'))
+  dir('.git') // the home folder itself in Git: no project
+  assert.equal(readChat(log('h', dir('plain'), 1, user('x'))).folder, dir('plain'))
+})
+test('files of steps count from the folder in which Claude was', () => {
+  dir('A', '.git')
+  const c = readChat(log('a', dir('A', 'src'), 1, user('x'), bot(tool(1, 'Read', { file_path: 'index.js' }), tool(2, 'Read', { file_path: '../README.md' }))))
+  assert.deepEqual(c.steps.map(s => s[1]), [join('src', 'index.js'), 'README.md'])
+})

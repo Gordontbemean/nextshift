@@ -325,7 +325,7 @@ test('READY only with all files, in the order older, then newer', async () => {
 })
 test('a worker that died: before the yes FAILED, after the yes never "nothing was shared"', async () => {
   const old = new Date(Date.now() - 200_000)
-  for (const [status, last] of [['asking', 'FAILED'], ['opening', 'WINDOW']]) {
+  for (const [status, last] of [['asking', 'FAILED'], ['shared', 'MANUAL'], ['opening', 'MANUAL']]) {
     saveState(id, { to: 'codex', status, project: repo })
     fs.utimesSync(join(root, 'state', id + '.json'), old, old)
     const [got, text] = describe(id, await waitFor(id, 0), app)
@@ -338,8 +338,8 @@ test('uninstall before the worker begins: it writes nothing', async () => {
   assert.ok(!fs.existsSync(root))
 })
 test('the way without a page keeps the project that the AI named, as literal text', () => {
-  const s = { to: 'codex', status: 'unseen', asked: "logs$HOME's" }
-  assert.ok(describe(id, s, app)[1].includes(process.platform === 'win32' ? "--project 'logs$HOME''s'" : "--project 'logs$HOME'\\''s'"))
+  const s = { to: 'codex', status: 'unseen', asked: "logs$HOME's John’s" }
+  assert.ok(describe(id, s, app)[1].includes(process.platform === 'win32' ? "--project 'logs$HOME''s John’’s'" : "--project 'logs$HOME'\\''s John’s'"))
   assert.equal(command('C:/a$b/x.js'), "node 'C:/a$b/x.js'")
 })
 test('a path with something like a password is named on the page', async () => {
@@ -355,8 +355,33 @@ test('a path with something like a password is named on the page', async () => {
 test('old notes go away at the next handover, other files stay', async () => {
   const old = new Date(Date.now() - 8 * 86400_000), folder = join(root, 'notes')
   fs.mkdirSync(folder, { recursive: true })
-  for (const f of ['0123456789abcdef.md', '0123456789abcdef-older.md', '0123456789abcdef my own.md']) { fs.writeFileSync(join(folder, f), ''); fs.utimesSync(join(folder, f), old, old) }
+  saveState('0123456789abcdef', { to: 'codex', status: 'ready' })
+  fs.utimesSync(join(root, 'state', '0123456789abcdef.json'), old, old)
+  for (const f of ['0123456789abcdef.md', '0123456789abcdef-older.md', '2026122210300000.md']) { fs.writeFileSync(join(folder, f), ''); fs.utimesSync(join(folder, f), old, old) }
   setPreview(false)
   await run()
-  assert.deepEqual(fs.readdirSync(folder).filter(f => f.startsWith('0123')), ['0123456789abcdef my own.md'])
+  assert.deepEqual(fs.readdirSync(folder).filter(f => /^(0123|2026)/.test(f)), ['2026122210300000.md'])
+  assert.ok(!fs.existsSync(join(root, 'state', '0123456789abcdef.json')))
+})
+test('taken out in the middle of Share: the page does not say shared, and no notes stay', async t => {
+  const { url, done } = await live()
+  const rename = fs.renameSync
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    rename(from, to)
+    if (to === notesFiles(id).notes) fs.rmSync(join(root, 'state', id + '.json'))
+  })
+  assert.equal((await request(url, '/share', untouched)).code, 500)
+  assert.equal(await done, 'cancelled')
+  assert.deepEqual(fs.readdirSync(join(root, 'notes')), [])
+})
+test('a text that is too long keeps the page alive', async t => {
+  const { url } = await page(t)
+  assert.equal((await request(url, '/share', { notes: 'x'.repeat(20_000_001), older: '' })).code, 413)
+  assert.equal((await request(url, '/share', untouched)).code, 200)
+})
+if (process.platform === 'win32') test('PowerShell gives the project name back as it was', () => {
+  const asked = "John’s 'a' $HOME `n ‘b‛", line = describe(id, { to: 'codex', status: 'unseen', asked }, app)[1].match(/--project (.*)$/m)[1]
+  const shell = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const code = Buffer.from('[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write(' + line + ')', 'utf16le').toString('base64')
+  assert.equal(cp.spawnSync(shell, ['-NoProfile', '-EncodedCommand', code], { encoding: 'utf8', windowsHide: true }).stdout, asked)
 })
