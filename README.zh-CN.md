@@ -1,6 +1,8 @@
 # nextshift
 
-[English version](README.md) · **中文版**
+**中文版**：就是这一页。安装：[Windows](#windows) 或 [Mac](#mac)。
+
+**[English version: the page, buttons and messages are in English](README.md)**
 
 **Claude Code 干到一半停了？在 Codex 或 Antigravity 里说一句「接手」，它就接着做。**
 
@@ -22,13 +24,19 @@ Claude Code 额度用完了，或者服务出问题了，任务只做了一半�
 
 ## 安装
 
-需要 [Node.js](https://nodejs.org) 20 或更新的版本、Claude Code，以及 Codex 或 Antigravity（有一个就行）。在 PowerShell 里运行这一行，装的就是中文版：
+需要 [Node.js](https://nodejs.org) 20 或更新的版本、Claude Code，以及 Codex 或 Antigravity（有一个就行）。下面的命令装的都是中文版。
+
+### Windows
+
+打开 PowerShell，粘贴这一行：
 
 ```powershell
 $env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
 ```
 
-macOS，以及 Linux（还没试过）：
+### Mac
+
+打开「终端」，粘贴这一行。Linux 也用这一行，但还没人在 Linux 上试过：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | NEXTSHIFT_LANGUAGE=zh sh
@@ -36,7 +44,9 @@ curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/inst
 
 不想直接运行网上的脚本？下载整个仓库，看过以后在文件夹里运行 `node bin/nextshift.js install --language zh`。它不依赖任何别的包。
 
-装好以后，在 Codex 或 Antigravity 里开一个新对话。
+### 装好以后
+
+在 Codex 或 Antigravity 里开一个新对话。
 
 中文版的页面、按钮和 nextshift 的提示都是中文。另外有[英文版](README.md)，是同一个程序：运行英文版的安装命令，或者运行 `node "$HOME\.nextshift\app\bin\nextshift.js" config language en`，就能换过去。给下一个 AI 看的固定规则在两个版本里都是英文，规则要求 AI 用你在对话里用的语言回答。
 

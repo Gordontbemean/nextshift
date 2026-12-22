@@ -1,6 +1,8 @@
 # nextshift
 
-**English** · [中文版](README.zh-CN.md)
+**English version**: you are here. Install it on [Windows](#windows) or on a [Mac](#mac).
+
+**[中文版：说明、按钮和提示都是中文，点这里](README.zh-CN.md)**
 
 **Claude Code stopped in the middle of your task? Say `take over` in Codex or Antigravity, and it goes on.**
 
@@ -22,21 +24,29 @@ If your chat is already in the right project, the work goes on right there. If n
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. In PowerShell, for the English version:
+You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. These lines install the English version.
+
+### Windows
+
+Open PowerShell and paste this line:
 
 ```powershell
 $env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
 ```
 
-macOS, and Linux (not tried yet):
+### Mac
+
+Open Terminal and paste this line. It is also the line for Linux, where nobody has tried it yet:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | NEXTSHIFT_LANGUAGE=en sh
 ```
 
 You would rather not run a script from the internet? Download the repository, look at it, and run `node bin/nextshift.js install --language en` in its folder. There are no dependencies.
 
-Open a new chat in Codex or Antigravity after the install.
+### After the install
+
+Open a new chat in Codex or Antigravity.
 
 The page, its buttons and the messages of nextshift are in English in this version. There is also a [Chinese version](README.zh-CN.md). It is the same program: to change it, run the install line of the other version, or `node "$HOME\.nextshift\app\bin\nextshift.js" config language zh`. The fixed rules for the next AI are in English in both. The AI is told to answer in the language that you used in the chat.
 

@@ -110,7 +110,9 @@ test('no English text has Chinese in it, and the installer for Windows has only 
   // Each line names its language: a value left over in the window from the other line must not count.
   assert.match(fs.readFileSync(join(repo, 'README.md'), 'utf8'), /^\$env:NEXTSHIFT_LANGUAGE='en'; irm /m)
   assert.match(fs.readFileSync(join(repo, 'README.zh-CN.md'), 'utf8'), /^\$env:NEXTSHIFT_LANGUAGE='zh'; irm /m)
-  for (const f of ['README.md', 'PRIVACY.md']) assert.doesNotMatch(fs.readFileSync(join(repo, f), 'utf8').replace('[中文版]', ''), chinese, f)
+  assert.match(fs.readFileSync(join(repo, 'README.md'), 'utf8'), /^curl .*install\.sh \| NEXTSHIFT_LANGUAGE=en sh$/m)
+  assert.match(fs.readFileSync(join(repo, 'README.zh-CN.md'), 'utf8'), /^curl .*install\.sh \| NEXTSHIFT_LANGUAGE=zh sh$/m)
+  for (const f of ['README.md', 'PRIVACY.md']) assert.doesNotMatch(fs.readFileSync(join(repo, f), 'utf8').replace('[中文版：说明、按钮和提示都是中文，点这里]', ''), chinese, f)
 })
 if (process.platform === 'win32') test('install.ps1 without Node.js: a readable text in both languages', () => {
   const shell = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
