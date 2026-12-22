@@ -33,7 +33,7 @@ export function describe(id, s, app) {
     case 'shared': return ['WAITING', `The user agreed.\n${again}`]
     case 'unknown': return ['MANUAL', `The user agreed, but the process that opens the window has ended. If a new window is open in the project, the work goes on there. If not: ${where}`]
     case 'opening': return ['WAITING', `The user agreed. A new window is opening in the project.\n${again}`]
-    case 'window': return ['WINDOW', `A new window was started in the project, but the AI there did not take the notes yet. Tell the user to look at it: it can ask for a sign-in or if the folder can be trusted. If there is no such window: ${where}`]
+    case 'window': return ['WINDOW', `A new window was started in the project, but the AI there did not take the notes yet. Tell the user to look at it: it can ask for a sign-in or if the folder can be trusted, or show an error, for example about the usage of the account. After an error is solved, open the window again: ${node} open ${id}\nIf there is no such window: ${where}`]
     case 'opened': return ['OPENED', `The work goes on in the new window. Tell the user this and do nothing else here. Project: ${s.project}`]
     case 'manual': return ['MANUAL', `The user agreed, but no new window could be opened. ${where}`]
     case 'ready': {

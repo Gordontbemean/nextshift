@@ -242,6 +242,7 @@ for (const to of ['agy', 'codex']) test(to + ' gets a fixed prompt and only fetc
   assert.doesNotMatch(prompt, privateText)
   assert.deepEqual(calls, [to, [exe, to === 'agy' ? ['-i', prompt] : [prompt], repo]])
   assert.equal(describe(id, readState(id), app)[0], 'WINDOW')
+  assert.ok(describe(id, readState(id), app)[1].includes(command(app) + ' open ' + id + '\n'))
   assert.ok(takeNotes(id).includes(repo))
   assert.equal(describe(id, readState(id), app)[0], 'OPENED')
   const prior = id
