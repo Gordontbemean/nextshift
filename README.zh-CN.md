@@ -18,7 +18,15 @@ Claude Code 额度用完了，或者服务出问题了，任务只做了一半�
 4. 它先说出自己理解的任务、进度和你的限制，等你回一个「好」。
 5. 开始干活。每次 commit、push、删除之前都会问你。
 
-另一个 AI 可能要你批准它运行命令。在自动模式下它也可能自己拒绝，那就在终端里启动：`node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex`（或 `agy`）。
+另一个 AI 可能会问你能不能运行 `nextshift.js start` 这个命令。选允许，只允许这一次就够了。
+
+**它说自己不能运行这个命令？** 在有些设置下，Codex 会不问你就自己拒绝。测试时，Windows 上一个全新的 Codex 就是这样。那就自己在 PowerShell 或终端里启动：
+
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
+```
+
+用 Antigravity 的话，把 `codex` 换成 `agy`。页面会照常打开，你同意后，会有一个新窗口接着做。
 
 如果当前对话已经在那个项目里，就直接接着做；不在，就在项目里开一个新窗口。这需要电脑上有 `codex` 或 `agy` 命令；没有的话，nextshift 会告诉你怎么手动做。
 

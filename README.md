@@ -18,7 +18,15 @@ Claude Code runs out of quota, or it is down. Your task is half done, and the ne
 4. The AI says what it understood: the task, where it stands, your limits. It waits for your yes.
 5. It works. Before each commit, push or delete it asks you.
 
-The other AI may need your permission to run the command. In an automatic mode it can refuse on its own; then start it in a terminal: `node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex` (or `agy`).
+The other AI may ask for your permission to run the command `nextshift.js start`. Allow it, once is enough.
+
+**It says that it may not run the command?** With some settings Codex refuses such commands on its own, without a question. A new Codex on Windows did this in a test. Then start the takeover yourself, in PowerShell or in a terminal:
+
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
+```
+
+For Antigravity, write `agy` in place of `codex`. The page opens as before, and after your yes a new window goes on with the task.
 
 If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project. For this the command `codex` or `agy` must be on your computer; if it is not, nextshift tells you what to do by hand.
 

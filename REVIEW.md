@@ -15,6 +15,8 @@ Another AI reviewed the code of Claude in several rounds (Codex, for two questio
 - Install, check, change of the language and uninstall of the English and the Chinese version, in a clean user folder: all files of the user were the same before and after.
 - One takeover each, just before the two languages were added, with Codex and Antigravity in a real window, on a copy of a middle size project: the page, the question if the folder can be trusted, the permission for the command, OPENED, the right task and all limits repeated, the wait for the yes, and then the task itself. Nothing was changed outside of the two files of the task, and there was no commit.
 - In the Codex trial, the first two windows showed only "Your workspace is out of credits". A background program of Codex still used an older account of the author. The third window was opened by hand, with the same first message and with `codex --no-daemon`. After this, the text for a window without an answer got a hint about such errors.
+- After the release, in a clean user folder with made-up practice chats, by the author: the four install lines from GitHub (the two for sh in Git Bash); 接手 in Codex 0.179.0 and "take over" in Antigravity 1.6.1. Both named the task and the limits, waited for the yes and made only the one file of the task. Because the user folder was not the real one, the skill for Codex had to be copied to the place where this Codex looked.
+- This new Codex refused the start command on its own, because its default did not let it ask. It then showed the command for a terminal. With `codex -a on-request` it asked, and the takeover worked. With the default rights it could read the notes of a takeover that was already started.
 
 **Tried on a Mac with an M1 chip**
 - `test/mac-check.sh`, run by the author, who reports that everything passed: the tests, the install, the page, a new Terminal window in the right folder, OPENED, and the uninstall. The chat and the Codex in it are made up.
@@ -23,5 +25,4 @@ Another AI reviewed the code of Claude in several rounds (Codex, for two questio
 
 **Not tried**
 - Linux.
-- The words "take over" and 接手 on Windows. The trials on Windows used the word "nextshift", because that computer has older rules for the other two.
-- The one line install from GitHub, before this release: it needs the public repository.
+- The one line install from GitHub on a Mac.
