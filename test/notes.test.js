@@ -64,6 +64,13 @@ test('mask familiar credentials without changing surrounding text or ordinary li
   ]) assert.deepEqual(mask(left + value + right), [left + '[masked by nextshift]' + right, 1])
   assert.deepEqual(mask('  max_token=4096\r\n不要提交  '), ['  max_token=4096\r\n不要提交  ', 0])
 })
+test('Chinese punctuation after a value keeps the following user limit intact', () => {
+  for (const label of ['password=', 'password：', 'password＝', 'API key: ', 'API key：', 'api_key=', '密码＝']) {
+    const tail = '。不要提交，先问我。'
+    assert.deepEqual(mask(label + 'MockValue42' + tail), [label + '[masked by nextshift]' + tail, 1])
+  }
+  for (const text of ['password：never log it', 'API key：不要提交', 'password：请先确认']) assert.deepEqual(mask(text), [text, 0])
+})
 test('a password equal to a word in the replacement is still a password', () => {
   assert.deepEqual(mask('password=nextshift'), ['password=[masked by nextshift]', 1])
 })

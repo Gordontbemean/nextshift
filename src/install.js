@@ -20,7 +20,7 @@ const read = file => { try { return fs.readFileSync(file) } catch (e) { if (e.co
 
 /** The AIs, whether they are on this computer, and the places for the skill and for the standing instructions. */
 function places() {
-  const user = os.homedir(), codex = process.env.CODEX_HOME || path.join(user, '.codex'), gemini = path.join(user, '.gemini')
+  const user = os.homedir(), codex = path.resolve(process.env.CODEX_HOME || path.join(user, '.codex')), gemini = path.join(user, '.gemini')
   const other = read(path.join(codex, 'AGENTS.override.md'))
   return [
     { ai: 'Codex', there: fs.existsSync(codex) || !!findProgram('codex'), skill: path.join(user, '.agents', 'skills', 'nextshift'), rules: path.join(codex, other?.toString().trim() ? 'AGENTS.override.md' : 'AGENTS.md') },
@@ -45,6 +45,21 @@ function readManifest() {
     const m = JSON.parse(fs.readFileSync(manifestFile(), 'utf8'))
     return m?.made === 'nextshift' ? m : null
   } catch { return null }
+}
+
+/** Up to 0.1.2 a relative CODEX_HOME could be recorded as-is. Never guess a new base directory. */
+function resolveOldRules(manifest, all, t) {
+  const was = manifest?.rules?.Codex
+  if (typeof was?.file !== 'string' || path.isAbsolute(was.file)) return null
+  const file = path.resolve(was.file), folder = path.dirname(all.find(p => p.ai === 'Codex').rules)
+  const added = Buffer.from(String(was.added ?? ''), 'base64')
+  if (process.env.CODEX_HOME && path.dirname(file) === folder && ['AGENTS.md', 'AGENTS.override.md'].includes(path.basename(file)) &&
+      !link(file) && added.toString().replaceAll('\r\n', '\n').trim() === block().trim() && read(file)?.includes(added)) {
+    was.file = file // only in memory until a successful install writes its new manifest
+    return null
+  }
+  return t('An older install used a relative CODEX_HOME. Run this command in the original installation folder with the same CODEX_HOME and the original nextshift block in place. Nothing was changed.',
+    '旧版使用了相对路径的 CODEX_HOME。请在当初执行安装的目录中，使用原来的 CODEX_HOME，并确认 nextshift 的规则段落还在，再运行这条命令。没有改动任何东西。')
 }
 
 /**
@@ -100,6 +115,8 @@ export function without(data, added) {
 export function install(lang = language()) {
   const t = tell(lang)
   const all = places(), use = all.filter(p => p.there), old = readManifest(), problems = [], notes = []
+  const unresolved = resolveOldRules(old, all, t)
+  if (unresolved) return ['FAILED', unresolved]
   if (!use.length) return ['FAILED', t('Neither Codex nor Antigravity was found on this computer. Install one of them first. Nothing was changed.', '这台电脑上没有找到 Codex 或 Antigravity，请先装其中一个。没有改动任何东西。')]
   // Look first. Nothing is written before every place is clear.
   if (path.resolve(SOURCE) === path.resolve(appFolder())) problems.push(t('This is the installed copy. Run "install" from the downloaded folder.', '这是已经装好的那一份。请在下载的文件夹里运行 install。'))
@@ -126,7 +143,7 @@ export function install(lang = language()) {
     if (moved) {
       const text = read(before.file), rest = text && without(text, before.added)
       if (text && !rest) problems.push(t(`${before.file}: the marks of nextshift are not clear. Take that part out by hand.`, `${before.file}：nextshift 的标记不清楚，请手动删掉那一段。`))
-      else if (text && rest !== text) plan.at(-1).move = { file: before.file, before: text, rest }
+      else if (text && rest !== text) plan.at(-1).move = { file: before.file, before: text, rest, remove: !rest.length && before.existed === false }
     }
   }
   if (problems.length) return ['FAILED', [...new Set(problems), t('Nothing was changed.', '没有改动任何东西。')].join('\n')]
@@ -146,7 +163,11 @@ export function install(lang = language()) {
   try {
     if (!fs.existsSync(home())) { fs.mkdirSync(home(), { recursive: true, mode: 0o700 }); undo.push(() => fs.rmdirSync(home())) }
     // Left over from an install that was broken off.
-    for (const x of [next, last]) if (fs.existsSync(x)) fs.renameSync(x, `${x}-${Date.now()}`)
+    for (const x of [next, last]) if (fs.existsSync(x)) {
+      const kept = `${x}-${Date.now()}`
+      fs.renameSync(x, kept)
+      undo.push(() => fs.renameSync(kept, x))
+    }
     undo.push(() => fs.rmSync(next, { recursive: true, force: true }))
     // Not with cpSync: in Node.js 22 on Windows it fails in a folder with Chinese letters.
     for (const x of PARTS.flatMap(x => (fs.statSync(path.join(SOURCE, x)).isDirectory() ? fs.readdirSync(path.join(SOURCE, x)).map(y => path.join(x, y)) : [x]))) {
@@ -171,7 +192,10 @@ export function install(lang = language()) {
       const gap = !at ? '' : p.clear.at(-1) === 10 ? line : line + line
       const added = Buffer.from((gap + block().replaceAll('\n', line)))
       put(p.rules, Buffer.concat([p.clear, added]), p.data)
-      if (p.move) put(p.move.file, p.move.rest, p.move.before)
+      if (p.move?.remove) {
+        fs.unlinkSync(p.move.file)
+        undo.push(() => fs.writeFileSync(p.move.file, p.move.before))
+      } else if (p.move) put(p.move.file, p.move.rest, p.move.before)
       manifest.rules[p.ai] = { file: p.rules, added: added.toString('base64'), existed: p.existed }
     }
     if (lang !== language()) {
@@ -206,7 +230,9 @@ export function uninstall() {
   const m = readManifest(), notes = [], hand = []
   if (!m) return ['FAILED', t(`nextshift is not installed here, or ${manifestFile()} is damaged. Nothing was changed.`, `这里没有装 nextshift，或者 ${manifestFile()} 坏了。没有改动任何东西。`)]
   for (const x of ['', 'app', 'state', 'notes', 'changed']) { const l = link(path.join(home(), x)); if (l) return ['FAILED', t(`${l} is a link to another place. Nothing was changed.`, `${l} 是指向别处的链接。没有改动任何东西。`)] }
-  const all = places().filter(p => m.rules?.[p.ai] || m.skills?.[p.ai])
+  const targets = places(), unresolved = resolveOldRules(m, targets, t)
+  if (unresolved) return ['PROBLEMS', unresolved]
+  const all = targets.filter(p => m.rules?.[p.ai] || m.skills?.[p.ai])
   for (const p of all) {
     // The place at the time of the install: CODEX_HOME can be another one now.
     const was = m.rules?.[p.ai], rules = was?.file, l = ruleFile(rules) && link(rules)
@@ -263,7 +289,7 @@ export function doctor() {
   const use = places().filter(p => p.there)
   check(use.length, t(`found: ${use.map(p => p.ai).join(', ')}`, `找到：${use.map(p => p.ai).join('、')}`), t('neither Codex nor Antigravity was found', 'Codex 或 Antigravity'))
   for (const p of use) {
-    check(read(path.join(p.skill, 'SKILL.md'))?.includes(app()), t(`${p.ai}: the skill is there`, `${p.ai}：skill 在`), t(`${p.ai}: the skill is missing: run install`, `${p.ai} 的 skill：请运行 install`))
+    check(read(path.join(p.skill, 'SKILL.md'))?.includes(command(app())), t(`${p.ai}: the skill is there`, `${p.ai}：skill 在`), t(`${p.ai}: the skill is missing: run install`, `${p.ai} 的 skill：请运行 install`))
     check(read(p.rules)?.includes(START), t(`${p.ai}: the words are known, in ${p.rules}`, `${p.ai}：认得「接手」，写在 ${p.rules}`), t(`${p.ai}: the part in ${p.rules} is missing: run install`, `${p.rules} 里给 ${p.ai} 看的那一段：请运行 install`))
     const name = p.ai === 'Codex' ? 'codex' : 'agy'
     lines.push(findProgram(name) ? t('ok  ', '正常 ') + t(`${p.ai}: the command "${name}" was found, for a new window`, `${p.ai}：找到命令 ${name}，可以开新窗口`) : '--  ' + t(`${p.ai}: the command "${name}" was not found. nextshift works only in a chat that is already in the project`, `${p.ai}：没有找到命令 ${name}。只能在已经打开该项目的对话里接手`))

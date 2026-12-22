@@ -6,6 +6,8 @@
 
 **What leaves your computer because of nextshift itself:** nothing. The program makes no connection to the internet. The page with the preview is served by your own computer to your own browser (127.0.0.1), with a random secret, and it ends after your decision or after 30 minutes. An extension of your browser that may read pages can read this one too. A program that runs on your computer with your rights, also an AI that may run commands without asking you, could change the settings of nextshift or press the button in your place. nextshift tells the AI not to, but it cannot prevent it.
 
+Each preview has its own random key. If your browser allows it, the page saves the key in the tab’s session storage so you can reload the preview. The page removes the key when it displays the result. The key stops working when the preview ends. The page never saves your notes or edits in session storage.
+
 **What the other company gets:** after you press Share, Codex (OpenAI) or Antigravity (Google) reads the notes: the text on the page as you left it, the path of the project folder, and fixed rules. From then on it is in their chat history, and your terms with them count. nextshift cannot take it back, also not with `uninstall`.
 
 **What is in the notes:** your messages, answers of Claude (shortened), its task list and summary, and its last steps: the name of the tool and the file, if it is in the project. No commands and no descriptions from these steps. But your messages and the answers can name anything that was in the chat, for example names of people, customers or files. That is why you see the text first.

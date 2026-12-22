@@ -1,6 +1,6 @@
 // Whole takeovers in a made-up user folder, from install to uninstall, in both languages and with difficult names.
 // The chat, the "codex" and the yes of the user are made up, and no browser opens. Your own files are not touched.
-// Two small windows open for a moment: on Windows minimized, on a Mac in Terminal if it may be controlled.
+// Windows uses minimised windows unless NEXTSHIFT_TEST_NO_WINDOW=1. A Mac uses Terminal if allowed.
 //   node tools/takeover-check.js
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -18,9 +18,9 @@ const INSIDE = `import cp from 'node:child_process'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 if (process.env.CHECK_PERSON) process.stdin.isTTY = process.stdout.isTTY = true
-const real = cp.spawn
+const real = cp.spawn, how = process.env.NEXTSHIFT_TEST_NO_WINDOW === '1' ? '/b' : '/min'
 cp.spawn = (program, args, options) => {
-  if (!/rundll32|xdg-open|^\\/usr\\/bin\\/open$/i.test(program)) return real(program, args.map(x => String(x).replace('start "nextshift" cmd', 'start "nextshift" /min cmd')), options)
+  if (!/rundll32|xdg-open|^\\/usr\\/bin\\/open$/i.test(program)) return real(program, args.map(x => String(x).replace('start "nextshift" cmd', 'start "nextshift" ' + how + ' cmd')), options)
   fs.writeFileSync(process.env.CHECK_PAGE, args.at(-1))
   return real(process.execPath, ['-e', '0'], options)
 }
@@ -41,7 +41,7 @@ async function check(language) {
   // The made-up Codex and Antigravity take the notes like the real ones, and write down what they got and where they are.
   fs.writeFileSync(path.join(bin, 'fake.mjs'), `import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-const r = spawnSync(process.execPath, [${JSON.stringify(app)}, 'notes', process.argv.slice(2).join(' ').match(/notes ([0-9a-f]{16})/)[1]], { encoding: 'utf8' })
+const r = spawnSync(process.execPath, [${JSON.stringify(app)}, 'notes', process.argv.slice(2).join(' ').match(/notes ([0-9a-f]{16})/)[1]], { encoding: 'utf8', windowsHide: true })
 fs.writeFileSync(${JSON.stringify(windowFile + '.new')}, JSON.stringify({ cwd: process.cwd(), out: r.stdout + r.stderr }))
 fs.renameSync(${JSON.stringify(windowFile + '.new')}, ${JSON.stringify(windowFile)})`)
   if (windows) for (const x of ['codex', 'agy']) fs.writeFileSync(path.join(bin, x + '.cmd'), '@echo off\r\nnode "%~dp0fake.mjs" %*\r\nexit\r\n')
@@ -56,7 +56,7 @@ fs.renameSync(${JSON.stringify(windowFile + '.new')}, ${JSON.stringify(windowFil
   env[PATH] = bin + path.delimiter + env[PATH]
 
   const say = (what, ok, more) => { console.log(`${language}  ${ok ? 'OK    ' : 'FAILED'}  ${what}`); if (!ok) { bad++; console.log(typeof more === 'string' ? more : JSON.stringify(more)) } }
-  const run = (file, ...args) => { const r = spawnSync(process.execPath, [file, ...args], { env, cwd: home, encoding: 'utf8' }); return { out: r.stdout + r.stderr, last: r.stdout.trim().split('\n').at(-1) } }
+  const run = (file, ...args) => { const r = spawnSync(process.execPath, [file, ...args], { env, cwd: home, encoding: 'utf8', windowsHide: true }); return { out: r.stdout + r.stderr, last: r.stdout.trim().split('\n').at(-1) } }
   const list = () => fs.readdirSync(home, { recursive: true }).filter(x => !x.startsWith('AppData')).sort().map(x => { const f = path.join(home, x); return x + (fs.statSync(f).isFile() ? ' ' + fs.readFileSync(f).toString('base64') : '') }).join('\n')
 
   /** One takeover. `answer(data)` gives the address and the body for the page. `cut`: the command is ended by force with all its processes as soon as the page is there, like Antigravity does it on Windows. */
@@ -64,7 +64,7 @@ fs.renameSync(${JSON.stringify(windowFile + '.new')}, ${JSON.stringify(windowFil
     for (const f of [pageFile, windowFile]) fs.rmSync(f, { force: true })
     let out = '', data = null, code = null, command, ended = false
     const go = (...words) => {
-      const child = spawn(process.execPath, [app, ...words], { cwd, detached: cut && !windows, env: { ...env, ...(person && { CHECK_PERSON: '1' }), NODE_OPTIONS: '--import=data:text/javascript,' + encodeURIComponent(INSIDE) } })
+      const child = spawn(process.execPath, [app, ...words], { cwd, windowsHide: true, detached: cut && !windows, env: { ...env, ...(person && { CHECK_PERSON: '1' }), NODE_OPTIONS: '--import=data:text/javascript,' + encodeURIComponent(INSIDE) } })
       command = child
       child.stdout.on('data', x => { out += x })
       child.stderr.on('data', x => { out += x })

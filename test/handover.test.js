@@ -130,6 +130,34 @@ test('HTML has no payload or secret, rejects wrong Host, token, origin and malfo
   assert.equal((await request(url, '/share', { notes: 1 })).code, 400)
   assert.equal((await request(url, '/data')).code, 200)
 })
+test('when the first preview status cannot be written, the page and worker fail cleanly', async t => {
+  const { url, done } = await live()
+  const rename = fs.renameSync
+  let fail = true
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (fail && to === join(root, 'state', id + '.json')) {
+      fail = false
+      throw Object.assign(new Error('PRIVATE_WORDS'), { code: 'EIO' })
+    }
+    return rename(from, to)
+  })
+  const response = await request(url, '/data')
+  assert.equal(response.code, 500)
+  assert.doesNotMatch(response.text, privateText)
+  assert.equal(await done, 'failed')
+  privateState('failed', 'FAILED')
+  assert.match(readState(id).why, /EIO/)
+})
+test('a decision closes the preview immediately, even before the reply has drained', async t => {
+  const { url, decision } = await page(t)
+  assert.equal((await request(url, '/cancel', {})).code, 200)
+  const result = await request(url, '/data').catch(() => null)
+  if (result) {
+    assert.equal(result.code, 409)
+    assert.doesNotMatch(result.text, privateText)
+  }
+  assert.equal((await decision).answer, 'cancel')
+})
 test('reject a foreign Origin on the data read too', async t => {
   const { url } = await page(t)
   const r = await request(url, '/data', undefined, { origin: 'https://wrong.invalid' })
@@ -521,7 +549,7 @@ test('a process that slept does not write over what another one said in the mean
   const waiter = waitFor(id, 0)
   await new Promise(r => setTimeout(r, 1000))
   change(id, s => (s.run === number ? { ...s, status: 'ready' } : null))
-  assert.equal((await waiter).status, 'asking')
+  assert.equal((await waiter).status, 'ready')
   assert.equal(readState(id).status, 'ready')
 })
 test('in a sandbox nothing can be written: then the text claims nothing about later', async t => {
@@ -566,10 +594,14 @@ test('uninstall during window launch must not recreate state', async () => {
   await run({ newWindow: true })
   assert.ok(!fs.existsSync(root))
 })
-/** The same command line for a new window, only that the window does not come to the front. */
-const quietly = t => { const real = cp.spawn; t.mock.method(cp, 'spawn', (program, args, options) => real(program, args.map(x => String(x).replace('start "nextshift" cmd', 'start "nextshift" /min cmd')), options)); syncBuiltinESMExports(); t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports() }) }
-// This opens a real window for a moment. The program in it is a small script that writes down what it got.
-if (onWindows) test('a real window: paths with & ( ) ^ and spaces, plain words, the folder, a clean environment', async t => {
+/** Use a minimised window by default. For unattended local checks, start the same cmd in the background. */
+const quietly = t => {
+  const real = cp.spawn, how = process.env.NEXTSHIFT_TEST_NO_WINDOW === '1' ? '/b' : '/min'
+  t.mock.method(cp, 'spawn', (program, args, options) => real(program, args.map(x => String(x).replace('start "nextshift" cmd', 'start "nextshift" ' + how + ' cmd')), options))
+  syncBuiltinESMExports()
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports() })
+}
+if (onWindows) test('Windows cmd: paths with & ( ) ^ and spaces, plain words, the folder, a clean environment', async t => {
   quietly(t)
   const tools = join(home, 'A & B (1)^'), folder = join(home, 'my project & 100% (a)!'), exe = join(tools, 'codex.cmd'), out = join(tools, 'out.txt')
   for (const d of [tools, folder]) fs.mkdirSync(d)
@@ -705,6 +737,15 @@ test('a text that is too long keeps the page alive', async t => {
   const { url } = await page(t)
   assert.equal((await request(url, '/share', { notes: 'x'.repeat(20_000_001), older: '' })).code, 413)
   assert.equal((await request(url, '/share', untouched)).code, 200)
+})
+if (process.platform === 'win32') test('PowerShell preserves curly quotes in the installed app path', () => {
+  const shell = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell\\v1.0', 'powershell.exe')
+  for (const folder of ["O’Brien $dev", '“demo”']) {
+    const name = 'C:/' + folder + '/app.js'
+    const text = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write(' + command(name).slice(5) + ')'
+    const r = cp.spawnSync(shell, ['-NoProfile', '-EncodedCommand', Buffer.from(text, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true })
+    assert.equal(r.stdout, name)
+  }
 })
 if (process.platform === 'win32') test('PowerShell gives the project name back as it was', () => {
   const asked = "John’s 'a' $HOME `n ‘b‛", line = describe(id, { to: 'codex', status: 'unseen', asked }, app)[1].match(/--project (.*)$/m)[1]

@@ -91,7 +91,7 @@ async function config(args) {
     setLanguage(args[1])
     return show(['OK', tell()('The language is English now.', '现在用中文。')])
   }
-  if (args[0] !== 'preview' || !['on', 'off', undefined].includes(args[1])) throw new Usage(t('Known: config preview on|off, config language en|zh', '可以用：config preview on|off，config language en|zh'))
+  if (args[0] !== 'preview' || args.length > 2 || !['on', 'off', undefined].includes(args[1])) throw new Usage(t('Known: config preview on|off, config language en|zh', '可以用：config preview on|off，config language en|zh'))
   if (args[1] === 'on') setPreview(true)
   if (args[1] === 'off') {
     // An AI must not turn this off for the user.
@@ -110,6 +110,10 @@ const inTerminal = () => !!(process.stdin.isTTY && process.stdout.isTTY)
 export async function main(args) {
   const [command, ...rest] = args
   try {
+    // Handle help before dispatch. A misspelt option must never start an uninstall.
+    if (rest.length === 1 && ['--help', '-h'].includes(rest[0])) { console.log(HELP()); return 0 }
+    if (['uninstall', 'doctor'].includes(command) && rest.length) throw new Usage(tell()('This command takes no arguments. See: help', '这个命令不接受参数。请看：help'))
+    if (['open', 'wait', 'notes'].includes(command) && rest.length !== 1) throw new Usage(tell()('Give exactly one handover id.', '请只写一个交接编号。'))
     switch (command) {
       case 'start': {
         const o = options(rest), cwd = process.cwd()

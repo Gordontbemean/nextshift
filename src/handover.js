@@ -16,7 +16,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const wish = id => `Use the skill nextshift. The user agreed to share the notes with the id ${id}. Run its command notes ${id} and follow what it prints.`
 
 /** The start of a command, for PowerShell and for sh. */
-export const command = app => (/[$`]/.test(app) ? `node '${app.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''")}'` : `node "${app}"`)
+export const command = app => /[$`]/.test(app) || (process.platform === 'win32' && /[\u201c-\u201f]/.test(app)) ? 'node ' + literal(app) : `node "${app}"`
 // PowerShell takes the curly ones as quotes too.
 const literal = text => `'${process.platform === 'win32' ? text.replace(/['\u2018-\u201b]/g, '$&$&') : text.replaceAll("'", "'\\''")}'`
 
@@ -231,11 +231,13 @@ function giveUp(id) {
 export async function waitFor(id, ms = 45_000) {
   checkId(id)
   for (const end = Date.now() + ms; ;) {
-    const s = readState(id)
+    let s = readState(id)
     if (quiet(id, s)) {
       await sleep(3_000) // the computer can have been asleep
       const now = giveUp(id)
       if (now) return now
+      // A decision or uninstall may have happened while we waited, even at the deadline.
+      s = readState(id)
     }
     if (!s || !Object.hasOwn(LIVE, s.status) || Date.now() >= end) return s
     await sleep(400)

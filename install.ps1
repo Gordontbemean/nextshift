@@ -1,11 +1,13 @@
-# Installs nextshift on Windows. Read it before you run it: it only checks Node.js, downloads the program from GitHub
-# into a new temporary folder and runs its "install". With $env:NEXTSHIFT_LANGUAGE = 'zh' it installs the Chinese version.
+# Install the Windows source next to this script. With -Zip, use that archive instead.
+# When run from the published one-line command, download the matching release into a temporary folder.
 # This file holds only plain letters, because Windows PowerShell can read others wrongly. The Chinese texts are written as codes.
-param([string]$Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.2.zip')
+param([string]$Zip)
 & {
+  param([string]$InstallerPath)
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
-  $language = if ($env:NEXTSHIFT_LANGUAGE -ceq 'zh') { 'zh' } else { 'en' }
+  # With no language selected the app keeps the previous setting, or uses English for a new install.
+  $language = if ($env:NEXTSHIFT_LANGUAGE -cin 'en', 'zh') { $env:NEXTSHIFT_LANGUAGE }
   Remove-Item Env:NEXTSHIFT_LANGUAGE -ErrorAction SilentlyContinue
   function Write-Text($en, $zh) { Write-Host $(if ($language -eq 'zh') { [regex]::Unescape($zh) } else { $en }) }
   $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -18,6 +20,21 @@ param([string]$Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/ta
   if ([int]$version.Split('.')[0] -lt 20) {
     Write-Text "nextshift needs Node.js 20 or newer, this is $version. Get a newer one from https://nodejs.org" "nextshift \u9700\u8981 Node.js 20 \u6216\u66f4\u65b0\u7684\u7248\u672c\uff0c\u73b0\u5728\u662f $version\u3002\u8bf7\u4ece https://nodejs.org \u4e0b\u8f7d\u65b0\u7248\u3002"
     return
+  }
+  function Install-NextshiftApp([string]$entry) {
+    if ($language) { & $node.Source $entry install --language $language }
+    else { & $node.Source $entry install }
+  }
+  if (-not $Zip) {
+    if ($InstallerPath) {
+      $root = Split-Path -LiteralPath $InstallerPath
+      $entry = Join-Path $root 'bin\nextshift.js'
+      if ((Test-Path -LiteralPath $entry -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $root 'package.json') -PathType Leaf)) {
+        Install-NextshiftApp $entry
+        return
+      }
+    }
+    $Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.3.zip'
   }
   $place = Join-Path ([IO.Path]::GetTempPath()) ('nextshift-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory $place | Out-Null
@@ -33,6 +50,6 @@ param([string]$Zip = 'https://github.com/Gordontbemean/nextshift/archive/refs/ta
     }
     Expand-Archive -LiteralPath $file -DestinationPath $place
     $app = Get-ChildItem -LiteralPath $place -Directory | Select-Object -First 1
-    & $node.Source (Join-Path $app.FullName 'bin\nextshift.js') install --language $language
+    Install-NextshiftApp (Join-Path $app.FullName 'bin\nextshift.js')
   } finally { Remove-Item -LiteralPath $place -Recurse -Force -ErrorAction SilentlyContinue }
-}
+} $MyInvocation.MyCommand.Path

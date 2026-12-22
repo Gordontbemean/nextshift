@@ -154,6 +154,15 @@ test('a user folder with $& in its name', () => {
   assert.doesNotMatch(text, /\{\{NODE/)
   expect(uninstall(), 'REMOVED')
 })
+if (process.platform === 'win32') test('doctor recognises the installed PowerShell command in a home with a dollar sign and apostrophe', () => {
+  const user = join(home, "O'Brien $Dev")
+  process.env.HOME = process.env.USERPROFILE = user
+  mkdir(join(user, '.codex'))
+  put(join(user, '.claude', 'projects', 'p', 'a.jsonl'), '{}')
+  expect(install(), 'INSTALLED')
+  expect(doctor(), 'OK')
+  expect(uninstall(), 'REMOVED')
+})
 test('uninstall preserves a rewritten skill even if the marker was removed', () => {
   both()
   expect(install(), 'INSTALLED')
@@ -311,6 +320,102 @@ test('another CODEX_HOME at uninstall and at the next install', () => {
   expect(uninstall(), 'REMOVED')
   assert.equal(read(codex), original)
   assert.equal(read(rules), original)
+})
+test('relative CODEX_HOME: reinstall and uninstall from another folder use the original file', () => {
+  const cwd = process.cwd()
+  const custom = join(home, 'custom'), rules = join(custom, 'AGENTS.md')
+  put(rules, original)
+  try {
+    process.chdir(home)
+    process.env.CODEX_HOME = './custom'
+    expect(install(), 'INSTALLED')
+    assert.ok(read(rules).includes(start))
+    expect(install(), 'INSTALLED')
+  } finally { process.chdir(cwd) }
+  delete process.env.CODEX_HOME
+  expect(uninstall(), 'REMOVED')
+  assert.equal(read(rules), original)
+})
+test('moving to AGENTS.override.md only removes an empty rule file made by nextshift', () => {
+  mkdir(dirname(codex))
+  for (const before of [null, '', original]) {
+    if (before !== null) put(codex, before)
+    expect(install(), 'INSTALLED')
+    put(override, original)
+    expect(install(), 'INSTALLED')
+    assert.ok(read(override).includes(start))
+    expect(uninstall(), 'REMOVED')
+    assert.equal(fs.existsSync(codex) ? read(codex) : null, before)
+    assert.equal(read(override), original)
+    fs.unlinkSync(override)
+  }
+})
+test('a failed upgrade restores a rule file removed during migration', t => {
+  mkdir(dirname(codex))
+  expect(install(), 'INSTALLED')
+  put(override, original)
+  const before = tree(), rename = fs.renameSync
+  const fail = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === join(root, 'manifest.json')) throw Object.assign(new Error('full'), { code: 'ENOSPC' })
+    return rename(from, to)
+  })
+  expect(install(), 'FAILED')
+  fail.mock.restore()
+  assert.deepEqual(tree(), before)
+})
+test('an older relative manifest is recovered only in the original folder with the recorded block', () => {
+  const cwd = process.cwd(), rules = join(home, 'custom', 'AGENTS.md')
+  put(rules, original)
+  const before = tree()
+  try {
+    process.chdir(home)
+    process.env.CODEX_HOME = './custom'
+    for (const action of ['install', 'uninstall']) {
+      expect(install(), 'INSTALLED')
+      const file = join(root, 'manifest.json'), m = JSON.parse(read(file))
+      m.rules.Codex.file = join('custom', 'AGENTS.md') // v0.1.2
+      put(file, JSON.stringify(m))
+      if (action === 'install') {
+        expect(install(), 'INSTALLED')
+        assert.equal(JSON.parse(read(file)).rules.Codex.file, rules)
+      }
+      expect(uninstall(), 'REMOVED')
+      assert.deepEqual(tree(), before)
+    }
+  } finally { process.chdir(cwd) }
+})
+test('an old relative manifest never cleans up a different directory or a different block', () => {
+  const cwd = process.cwd(), rules = join(home, 'custom', 'AGENTS.md')
+  process.env.CODEX_HOME = join(home, 'custom')
+  put(rules, original)
+  expect(install(), 'INSTALLED')
+  const file = join(root, 'manifest.json'), m = JSON.parse(read(file))
+  m.rules.Codex.file = join('custom', 'AGENTS.md')
+  put(file, JSON.stringify(m))
+  const wrong = join(home, 'other')
+  put(join(wrong, 'custom', 'AGENTS.md'), start + '\nprivate\n' + end)
+  try {
+    process.chdir(wrong)
+    for (const other of [wrong, home]) {
+      process.env.CODEX_HOME = join(other, 'custom')
+      const before = tree()
+      expect(install(), 'FAILED')
+      expect(uninstall(), 'PROBLEMS')
+      assert.deepEqual(tree(), before)
+    }
+  } finally { process.chdir(cwd) }
+})
+test('a failed upgrade restores the names and contents of unfinished installs', t => {
+  both()
+  expect(install(), 'INSTALLED')
+  for (const d of ['app.next', 'app.last']) put(join(root, d, 'save.txt'), d)
+  const before = tree(), rename = fs.renameSync
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === join(root, 'manifest.json')) throw Object.assign(new Error('full'), { code: 'ENOSPC' })
+    return rename(from, to)
+  })
+  expect(install(), 'FAILED')
+  assert.deepEqual(tree(), before)
 })
 test('a junction inside .nextshift blocks install and uninstall', () => {
   both()

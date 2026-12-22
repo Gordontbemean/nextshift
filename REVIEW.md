@@ -1,3 +1,20 @@
+# Windows 0.1.3
+
+This is a local build based on 0.1.2. It is maintained on Windows only. The other platform scripts and earlier test records are kept for reference. The Windows workflow covers Node.js 20, 22, 24 and 26, with Windows PowerShell 5.1 and PowerShell 7.
+
+## Changes to check
+
+- Run the installer from the extracted source and upgrade without specifying a language. The installer should use the source next to it and keep the existing language. Check that `uninstall --help` prints help and `uninstall --dry-run` fails without removing settings or notes.
+- Install over an older copy, including one with a relative `CODEX_HOME`. Recovery of an old relative record requires the original working directory, the same `CODEX_HOME` and the recorded block of instructions. A failed upgrade should restore the original files and directory names.
+- Reload the preview in the same tab. When session storage is available, the original preview returns with a warning that edits were lost. Cancel or share once. Another tab cannot replace that decision. After a pause, `wait` checks for an updated result before it replies.
+- Check the text after a masked password followed by Chinese punctuation. A separate instruction in the next sentence should still be there. Masking remains imperfect.
+
+## Test coverage
+
+The automated checks use temporary folders, synthetic chats and stand-ins for Codex and Antigravity. The page tests exercise the local HTTP server and its script with a simulated tab. Setting `NEXTSHIFT_TEST_NO_WINDOW=1` starts the Windows test commands in the background. These tests do not establish how a real browser renders the page or how a signed-in AI responds. The results below describe older versions.
+
+# Historical record
+
 # State of version 0.1.2, 22 December 2026
 
 **What 0.1.2 repairs.** On Windows, Antigravity ends the programs that a command started as soon as the command is over. With 0.1.1, one of them was the program behind the page of nextshift: about 45 seconds after the start, the page stopped working. Now Windows itself starts this program, and it stays. The README still installs 0.1.1 on a Mac until 0.1.2 has been tried there.

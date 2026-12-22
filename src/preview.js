@@ -23,21 +23,31 @@ button{font:inherit;padding:.5rem 1.4rem;cursor:pointer}#share{font-weight:600}#
 <dl><dt>${t('Project', '项目')}</dt><dd id="project"></dd><dt>${t('Goes to', '交给')}</dt><dd id="company"></dd><dt>${t('Masked', '已遮住')}</dt><dd id="masked"></dd></dl>
 <div id="warnings"></div><label for="notes">${t('Notes', '交接内容（USER 是你说的话，CLAUDE 是 Claude 的回答，其余英文标题是固定格式）')}</label><textarea id="notes" spellcheck="false" autocomplete="off"></textarea>
 <div id="more" hidden><label for="older">${t('Older messages', '更早的消息')}</label><textarea id="older" spellcheck="false" autocomplete="off"></textarea></div></main>
-<footer><p id="meaning" hidden></p><label id="box" hidden><input type="checkbox" id="skip" aria-describedby="meaning"> ${t('Do not show this page again', '以后不再弹出这个页面')}</label><button id="cancel">${t('Cancel', '取消')}</button><button id="share"></button></footer>
+<footer hidden><p id="meaning" hidden></p><label id="box" hidden><input type="checkbox" id="skip" aria-describedby="meaning"> ${t('Do not show this page again', '以后不再弹出这个页面')}</label><button id="cancel">${t('Cancel', '取消')}</button><button id="share"></button></footer>
 <script nonce="${nonce}">
-const $ = id => document.getElementById(id), secret = location.hash.slice(1)
+const $ = id => document.getElementById(id), fragment = location.hash.slice(1)
 history.replaceState(null, '', '/')
-let first, back
-const end = text => { document.querySelector('main').textContent = text; document.querySelector('footer').hidden = true }
+// Allow a reload in this tab without leaving the key in the URL or storing any of the text.
+let secret = fragment, first, back
+try {
+  if (secret) sessionStorage.setItem('nextshift', secret)
+  else secret = sessionStorage.getItem('nextshift') || ''
+} catch { /* Storage can be disabled. The original link still works. */ }
+const closedMessage = ${js('This preview has closed or expired. Check the chat for the result before starting another handover.', '预览已关闭或失效。请先回到对话核对这次交接的结果，再决定是否重新开始。')}
+const end = text => {
+  try { if (sessionStorage.getItem('nextshift') === secret) sessionStorage.removeItem('nextshift') } catch {}
+  document.querySelector('main').textContent = text
+  document.querySelector('footer').hidden = true
+}
 const send = async (what, body) => {
   $('share').disabled = $('cancel').disabled = true
   let r
   try { r = await fetch('/' + what, { method: 'POST', headers: { 'content-type': 'application/json', 'x-nextshift': secret }, body: JSON.stringify(body) }) } catch {
-    return end(${js('No answer came back. Perhaps this page is too old. Look in the chat: did the takeover start? If not, start it again there.', '没有收到回应，可能是页面已经过期。请回到对话里看一看接手有没有开始，没有的话，重新说一次「接手」。')})
+    return end(${js('No answer came back. Check the chat before starting another handover.', '没有收到回应。请先回到对话核对这次交接的结果，再决定是否重新开始。')})
   }
   if (r.status === 413) { $('share').disabled = $('cancel').disabled = false; return alert(${js('The text is too long. Delete some of it. Nothing was shared.', '内容太长，请删掉一些。还没有交出任何内容。')}) }
   if (r.status === 500) return end(${js('The notes could not be saved. Nothing was shared. Is the disk full?', '交接内容存不下来，没有交出任何内容。磁盘是不是满了？')})
-  if (!r.ok) return end(${js('This page is no longer valid. Nothing was shared from here. Start again in the chat.', '页面已失效，没有从这里交出任何内容。请回到对话重新开始。')})
+  if (!r.ok) return end(closedMessage)
   const done = ${js('Shared. You can close this page and go back to the chat.', '已经交给它了。可以关掉这个页面，回到对话。')}
   if (what === 'share' && body.skip) return end(done + ' ' + (r.status === 202 ? ${js('From now on it does not open each time. To get it back, run in a terminal: ', '以后不会每次都弹出了。想让它回来，在终端运行：')} + back : ${js('But your choice could not be saved: the page opens again next time.', '但你的选择没能保存，下次还会弹出。')}))
   end(what === 'share' ? done : ${js('Cancelled. Nothing was shared.', '已取消，没有交出任何内容。')})
@@ -46,6 +56,7 @@ fetch('/data', { headers: { 'x-nextshift': secret } }).then(r => r.ok ? r.json()
   $('title').textContent = ${js('Hand this over to AI?', '要交给 AI 吗？')}.replace('AI', d.ai)
   $('project').textContent = d.project; $('company').textContent = d.ai + ' (' + d.company + ')'
   $('masked').textContent = ${js('Possible passwords or keys: N. This check does not find everything.', '像密码或密钥的地方有 N 处。不保证全部找到。')}.replace('N', d.masked)
+  if (!fragment) d.warnings.unshift(${js('Reloading restored the original preview. Any edits were lost. Check the text again before sharing.', '刷新后显示的是最初的预览，之前的修改已经丢失。请重新检查内容再决定是否交接。')})
   for (const w of d.warnings) { const p = document.createElement('p'); p.className = 'warn'; p.textContent = w; $('warnings').append(p) }
   $('notes').value = d.notes; $('older').value = d.older; $('more').hidden = !d.older
   first = [$('notes').value, $('older').value] // the browser can change the ends of lines: what the user did not touch is sent as null
@@ -57,7 +68,8 @@ fetch('/data', { headers: { 'x-nextshift': secret } }).then(r => r.ok ? r.json()
   $('share').textContent = ${js('Share with AI', '同意，交给 AI')}.replace('AI', d.ai)
   $('share').onclick = () => send('share', { notes: $('notes').value === first[0] ? null : $('notes').value, older: $('older').value === first[1] ? null : $('older').value, skip: $('skip').checked })
   $('cancel').onclick = () => send('cancel', {})
-}, () => end(${js('This page is no longer valid.', '页面已失效。')}))
+  document.querySelector('footer').hidden = false
+}, () => end(closedMessage))
 </script></html>`
 
 /**
@@ -85,7 +97,15 @@ export async function preview(data, { timeout = 30 * 60_000, onSeen = () => {}, 
     if (q.method === 'GET' && q.url === '/') return reply(200, 'text/html', page(nonce, lang)) // holds nothing of the chat
     const given = Buffer.from(String(q.headers['x-nextshift'] ?? '')), right = Buffer.from(secret), what = q.url.slice(1)
     if (given.length !== right.length || !crypto.timingSafeEqual(given, right)) return reply(403, 'text/plain', 'no')
-    if (q.method === 'GET' && what === 'data') { onSeen(); return reply(200, 'application/json', JSON.stringify(data)) }
+    if (q.method === 'GET' && what === 'data') {
+      if (decided) return reply(409, 'text/plain', 'no')
+      try { onSeen() } catch (error) {
+        decided = true
+        reply(500, 'text/plain', 'no')
+        return setTimeout(finish, 500, { answer: 'error', error })
+      }
+      return reply(200, 'application/json', JSON.stringify(data))
+    }
     if (q.method !== 'POST' || !['share', 'cancel'].includes(what)) return reply(404, 'text/plain', 'no')
     if (q.headers.origin !== 'http://' + address || q.headers['content-type'] !== 'application/json') return reply(403, 'text/plain', 'no')
     let size = 0

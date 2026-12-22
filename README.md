@@ -1,84 +1,81 @@
 # nextshift
 
-**English version**: you are here. Install it on [Windows](#windows) or on a [Mac](#mac).
-
 **[中文版：说明、按钮和提示都是中文，点这里](README.zh-CN.md)**
 
-**Claude Code stopped in the middle of your task? Say `take over` in Codex or Antigravity, and it goes on.**
+**Claude Code stopped halfway through a task?** Say `take over` in Codex or Antigravity. nextshift finds the chat that Claude Code saved on your computer. You can review and edit the handover before sharing it, including instructions such as “only change the login page” or “do not commit”.
 
-Claude Code runs out of quota, or it is down. Your task is half done, and the next AI knows nothing about it. nextshift reads the chat that Claude Code already saved on your computer, shows you what it would hand over, and after your yes the other AI goes on with the task. What you said comes along word for word, also the limits: "do not commit", "leave the tests alone", "only the login page".
+## Windows
 
-> Version 0.1. Windows is supported. It was also tried on one Mac with an M1 chip: small practice tasks were taken over by Codex and by Antigravity, both in their apps and in a new Terminal window. Linux: only the automatic tests have run there, nobody has used it with a real Codex or Antigravity yet.
+This version is maintained and tested on Windows only. You need [Node.js](https://nodejs.org) 20 or later, a Claude Code chat saved on this computer and either Codex or Antigravity. All the JavaScript is included. You don’t need to run `npm install`.
 
-## What happens
-
-1. In Codex or Antigravity you send only the words `take over`. (`take over my-project` picks a project.)
-2. A page opens in your browser, on your computer only. It shows the text that would be shared. Things that look like passwords are already masked. You can change or delete whatever you want in the text. The other AI also gets the path of the project folder, because it works there.
-3. You press **Share with Codex** (or **Share with Antigravity**), or **Cancel**. Before that, the other AI gets no text from nextshift.
-4. The AI says what it understood: the task, where it stands, your limits. It waits for your yes.
-5. It works. Before each commit, push or delete it asks you.
-
-The other AI may ask for your permission to run a command of `nextshift.js`: first `start`, and `wait` if you take some time on the page. Allow it just for this one time, each time. It needs no lasting permission.
-
-**It says that it may not run the command?** With some settings Codex refuses such commands on its own, without a question. A new Codex on Windows did this in a test. Then start the takeover yourself, in PowerShell or in a terminal:
-
-```sh
-node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
-```
-
-For Antigravity, write `agy` in place of `codex`. If the terminal is not in the folder of your project, add `--project my-project`. The page opens as before, unless you turned it off. After your yes, a new window goes on with the task.
-
-**You do not want to see the page each time?** Tick **Do not show this page again** on it before you press Share. From then on the text goes at once to the AI where you say `take over`, and you do not see it first. This counts for all projects, for Codex and for Antigravity. What looks like a password is still masked, but not everything is found: a password can go along without your seeing it. If you often write passwords in your chats, keep the page. What you deleted on the page was deleted only for that one takeover. So the page still opens in three cases: nextshift is not sure about the project (you named none and the folder does not tell it for certain, or the chat also has messages from another project), something was masked or it notices words like "password" or "API key" in the text (what belongs to them cannot be told for certain, so you should look), or you changed the text of the same chat before. To get the page back, run this (`off` in place of `on` does the same as the box):
-
-```sh
-node "$HOME/.nextshift/app/bin/nextshift.js" config preview on
-```
-
-If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project. For this the command `codex` or `agy` must be on your computer; if it is not, nextshift tells you what to do by hand.
-
-## Install
-
-You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. These lines install the English version.
-
-### Windows
-
-Open PowerShell and paste this line:
+1. Extract the source ZIP. Open PowerShell in the folder containing `package.json` and `bin`.
+2. Run the following command to install the English version from that folder.
 
 ```powershell
-$env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.2/install.ps1 | iex
+node ./bin/nextshift.js install --language en
 ```
 
-### Mac
+3. When you see `INSTALLED`, open a new chat in Codex or Antigravity and send `take over`. To choose a project, send `take over my-project`.
 
-Open Terminal and paste this line. It installs version 0.1.1. Version 0.1.2 repairs a problem on Windows, and nobody has tried it on a Mac yet. It is also the line for Linux, where only the automatic tests have run:
+If another tool already uses `take over`, send `nextshift` in a new chat instead.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.sh | NEXTSHIFT_LANGUAGE=en sh
-```
+To upgrade without changing your language setting, run `node ./bin/nextshift.js install` in the new source folder. If you run `install.ps1` from that folder, it installs the local copy too. The [latest Windows release](https://github.com/Gordontbemean/nextshift/releases/latest) may be older.
 
-You would rather not run a script from the internet, or the line cannot download it? On the GitHub page press Code, then Download ZIP, unpack it, look at it, and run `node bin/nextshift.js install --language en` in its folder. There are no dependencies.
+### Check your installation
 
-### After the install
-
-Open a new chat in Codex or Antigravity and send `take over`.
-
-The page, its buttons and the messages of nextshift are in English in this version. There is also a [Chinese version](README.zh-CN.md). It is the same program: to change it, run the install line of the other version, or `node "$HOME/.nextshift/app/bin/nextshift.js" config language zh`. The fixed rules for the next AI are in English in both. The AI is told to answer in the language that you used in the chat.
-
-**What the install changes:** it copies the program to `~/.nextshift`, adds a skill named `nextshift` for each AI that you have, and adds a block of three lines, with its marks, to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, so that the AI knows the words. The skill is in `~/.agents/skills` for Codex and in `~/.gemini/config/skills` for Antigravity. If you use `CODEX_HOME` or an `AGENTS.override.md`, the block goes there, because Codex reads that one. It does not touch the settings for trust, sandbox or approval.
-
-**Check it** (this line and the next one work in PowerShell and in a terminal on a Mac):
-
-```sh
+```powershell
+node "$HOME/.nextshift/app/bin/nextshift.js" --version
 node "$HOME/.nextshift/app/bin/nextshift.js" doctor
 ```
 
-**Take it out:**
+`OK` means the checks passed. If `doctor` reports a missing `codex` or `agy` command, open a chat in the project folder first. nextshift needs that command to start a new window.
 
-```sh
-node "$HOME/.nextshift/app/bin/nextshift.js" uninstall
+The installer copies the app to `~/.nextshift`. It adds a `nextshift` skill and a marked block of three lines for each tool it finds.
+
+| Tool | Skill directory | Instruction file |
+| --- | --- | --- |
+| Codex | `~/.agents/skills/nextshift` | `~/.codex/AGENTS.md` |
+| Antigravity | `~/.gemini/config/skills/nextshift` | `~/.gemini/GEMINI.md` |
+
+If you set `CODEX_HOME`, nextshift looks for Codex instructions there. A non-empty `AGENTS.override.md` takes precedence over `AGENTS.md`. The installer leaves trust, sandbox and approval settings alone.
+
+## What happens
+
+1. The preview opens in your browser on this computer. Check the project folder, the receiving AI and the text. Edit or remove anything you want to keep private. The AI also needs the project path.
+2. Choose **Share with Codex** or **Share with Antigravity** to send the edited notes. Choose **Cancel** to end the handover without sharing. The page expires after 30 minutes.
+3. nextshift asks the receiving AI to summarise the task, progress and limits, wait for your confirmation and ask again before each commit, push or deletion. It cannot enforce these instructions. If your chat is already in the project folder, you can continue there. Otherwise, nextshift tries to open a new window in that folder.
+
+**Reloading the preview discards your edits.** If your browser allows session storage, reloading in the same tab restores the original text. Check it again before sharing.
+
+### If the command does not run
+
+The AI may ask for permission to run `start` and, if the preview stays open, `wait`. You can approve each command just once. If the AI cannot run the command, open PowerShell in the project folder and run it yourself.
+
+```powershell
+node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
 ```
 
-This removes the program, the notes, the skill and exactly that block. Files that you put into the folders of the program or the skill, or changed there, stay, and it tells you where they are. The shared notes and the settings are always deleted, also if you changed them: copy them first if you want to keep them. What Codex or Antigravity already read stays in their own chat history.
+For Antigravity, replace `codex` with `agy`. To choose another project, add `--project my-project` or `--project "C:/Projects/My Project"`. When you start from PowerShell, nextshift tries to open a new window after you approve the handover.
+
+### Preview settings
+
+With **Do not show this page again** ticked when you share, future handovers go straight to the AI. This applies to **all projects and both tools**. Masking can miss passwords. Keep the preview on if you often include sensitive information in chats.
+
+The page still opens if the project is uncertain, the chat spans projects, a possible secret is detected or you edited this chat at a previous handover. Edits apply to that handover alone. To turn the preview back on, run the following command. To turn it off, replace `on` with `off` and confirm in your own terminal.
+
+```powershell
+node "$HOME/.nextshift/app/bin/nextshift.js" config preview on
+```
+
+To switch the page and messages to Chinese, run `node "$HOME/.nextshift/app/bin/nextshift.js" config language zh`. The instructions to the AI stay in English and ask it to reply in your language.
+
+### Uninstall
+
+Copy any notes or settings you want to keep first. Uninstalling deletes them, removes the app and takes out the skill and the marked instructions. Files you added to the app or skill folders and versions of those files you edited are kept. The command tells you where to find them. Notes an AI has already read stay in its chat history.
+
+```powershell
+node "$HOME/.nextshift/app/bin/nextshift.js" uninstall
+```
 
 ## What it can and cannot do
 
@@ -111,6 +108,10 @@ nextshift itself uploads nothing. It has no telemetry and no account. After your
 
 ## Development
 
-`node --test` runs the tests. They use made-up chats in temporary folders. On Windows they start a small program in a minimized window. `test/windows-check.ps1` and `sh test/mac-check.sh` try the install and the uninstall in a made-up user folder, the one for the Mac also the page and the new window. `node tools/takeover-check.js` goes through whole takeovers in both languages.
+These Windows checks use fictional chats. To keep the test windows in the background, set `$env:NEXTSHIFT_TEST_NO_WINDOW='1'` in PowerShell first.
+
+- `node --test` runs the test suite.
+- `node tools/takeover-check.js` simulates handovers in both languages.
+- `.\test\windows-check.ps1` tests installation, upgrades and removal in a temporary user folder.
 
 [MIT license](LICENSE). Not made or supported by Anthropic, OpenAI or Google.

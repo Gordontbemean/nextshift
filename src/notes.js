@@ -1,18 +1,18 @@
 // Makes the notes for the next AI out of one chat.
 const MASK = '[masked by nextshift]'
 const STRONG = String.raw`(?:pass(?:word|wd|phrase)|pwd)`
-const WEAK = String.raw`(?:api[_-]?key|(?:client|app)[_-]?secret|secret(?:[_-]?(?:access[_-]?)?key)?|(?:access|auth|refresh|bearer)[_-]?token|token|private[_-]?key)`
+const WEAK = String.raw`(?:api[ _-]?key|(?:client|app)[_-]?secret|secret(?:[_-]?(?:access[_-]?)?key)?|(?:access|auth|refresh|bearer)[_-]?token|token|private[_-]?key)`
 const SECRETS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g,
   /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_\w{20,}|pypi-[\w-]{20,}|hf_\w{20,}|xox[abeoprs]-[\w-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[\w-]{30,}|ya29\.[\w-]{20,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g,
   /(?<=\bBearer\s+)[\w.~+/=-]{12,}/gi,
   /(?<=\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:)[^\s/@]+(?=@)/gi, // https://name:password@host
-  new RegExp(String.raw`(?<=(?:${STRONG}|${WEAK})["']?\s*[:=]\s*)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}')`, 'gi'),
-  new RegExp(String.raw`(?<=${STRONG}["']?\s*[:=]\s*)[^\s"',;(){}\[\]<>]{4,}`, 'gi'),
+  new RegExp(String.raw`(?<=(?:${STRONG}|${WEAK})["']?\s*[:：=＝]\s*)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}')`, 'gi'),
+  new RegExp(String.raw`(?<=${STRONG}["']?\s*[:：=＝]\s*)[^\s"',;，。；、(){}\[\]<>]{4,}`, 'gi'),
   // Without quotes it needs a digit and eight letters: "token: tokenizer" and "max_token=4096" are no secrets.
-  new RegExp(String.raw`(?<=${WEAK}["']?\s*[:=]\s*)(?=[^\s"',;(){}\[\]<>]*\d)[^\s"',;(){}\[\]<>]{8,}`, 'gi'),
-  /(?<=\b(?:password|passphrase) is\s+)[^\s,;]{4,}/gi,
-  /(?<=(?:密码|口令|密钥)\s*(?:是|为|[:：=])\s*)[^\s，。；、,;]{3,}/g,
+  new RegExp(String.raw`(?<=${WEAK}["']?\s*[:：=＝]\s*)(?=[^\s"',;，。；、(){}\[\]<>]*\d)[^\s"',;，。；、(){}\[\]<>]{8,}`, 'gi'),
+  /(?<=\b(?:password|passphrase) is\s+)[^\s,;，。；、]{4,}/gi,
+  /(?<=(?:密码|口令|密钥)\s*(?:是|为|[:：=＝])\s*)[^\s，。；、,;]{3,}/g,
 ]
 
 /**
@@ -21,7 +21,7 @@ const SECRETS = [
  * After "=" or in quotes it is a value, also without a digit.
  */
 function isWish(m, before) {
-  const quoted = /^["']/.test(m), text = m.replace(/^["'*_`“”‘]+|["'*_`“”’]+$/g, '').trim(), value = /=\s*$/.test(before)
+  const quoted = /^["']/.test(m), text = m.replace(/^["'*_`“”‘]+|["'*_`“”’]+$/g, '').trim(), value = /[=＝]\s*$/.test(before)
   // In quotes of any kind and with a digit it is a value: 密码是“别外传123”.
   if (/^["'*_`“”‘]/.test(m) && /\d/.test(text) && !/\s/.test(text)) return false
   if (value) return quoted && /\s/.test(text) && !/\d/.test(text)
