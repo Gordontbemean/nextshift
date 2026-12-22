@@ -13,7 +13,7 @@ const DAY = 86_400_000
 
 export const newId = () => crypto.randomBytes(8).toString('hex')
 export function checkId(id) {
-  if (!/^[0-9a-f]{16}$/.test(id ?? '')) throw new Told('This is not an id of nextshift.')
+  if (!/^[0-9a-f]{16}$/.test(id ?? '')) throw new Told(tell()('This is not an id of nextshift.', '这不是 nextshift 的编号。'))
   return id
 }
 
@@ -22,7 +22,7 @@ export const isLink = file => !!fs.lstatSync(file, { throwIfNoEntry: false })?.i
 
 /** One step: nobody reads half of a file. */
 export function writeFile(file, text) {
-  if (isLink(path.dirname(file)) || isLink(home())) throw new Told('The folder .nextshift, or one in it, is a link to another place. nextshift writes nothing there.')
+  if (isLink(path.dirname(file)) || isLink(home())) throw new Told(tell()('The folder .nextshift, or one in it, is a link to another place. nextshift writes nothing there.', '.nextshift 文件夹（或它里面的文件夹）是指向别处的链接，nextshift 不会往那里写任何东西。'))
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const next = `${file}.${process.pid}.new`
   try {
@@ -42,7 +42,7 @@ export const saveState = (id, state) => writeFile(stateFile(id), JSON.stringify(
 export function readState(id) {
   try { return JSON.parse(fs.readFileSync(stateFile(id), 'utf8')) } catch (e) {
     if (e.code === 'ENOENT') return null
-    throw new Told('The state of this handover cannot be read.')
+    throw new Told(tell()('The state of this handover cannot be read.', '读不出这次交接的状态。'))
   }
 }
 
@@ -89,8 +89,14 @@ export function clean(now = Date.now()) {
 }
 
 const configFile = () => path.join(home(), 'config.json')
+const config = () => { try { return { ...JSON.parse(fs.readFileSync(configFile(), 'utf8')) } } catch { return {} } }
+const setConfig = change => writeFile(configFile(), JSON.stringify({ ...config(), ...change }, null, 2) + '\n')
 /** Only a clear `false` turns the preview off. A broken file means: ask. */
-export function previewIsOn() {
-  try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')).preview !== false } catch { return true }
-}
-export const setPreview = on => writeFile(configFile(), JSON.stringify({ preview: on }, null, 2) + '\n')
+export const previewIsOn = () => config().preview !== false
+export const setPreview = on => setConfig({ preview: on })
+/** The version that the user installed: 'en' or 'zh'. It counts for every text that a person reads. What only the AI reads is always English. */
+export const LANGUAGES = ['en', 'zh']
+export const language = () => (config().language === 'zh' ? 'zh' : 'en')
+export const setLanguage = name => setConfig({ language: name })
+/** const t = tell(); t('English', '中文') */
+export const tell = (name = language()) => (en, zh) => (name === 'zh' ? zh : en)

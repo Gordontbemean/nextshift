@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { Told } from './store.js'
+import { tell, Told } from './store.js'
 
 const windows = process.platform === 'win32'
 const MARKS = ['CLAUDE.md', 'AGENTS.md', 'PLAN.md', 'PROGRESS.md', 'pyproject.toml', 'package.json']
@@ -202,15 +202,15 @@ export function findChat({ cwd = process.cwd(), project = null, root = claudeFol
   }
   const newest = list => list.reduce((a, b) => (b.order > a.order ? b : a))
   const all = [...best.values()]
-  if (!all.length) throw new Told('No chat with Claude Code is saved on this computer.')
+  if (!all.length) throw new Told(tell()('No chat with Claude Code is saved on this computer.', '这台电脑上没有保存的 Claude Code 聊天。'))
   if (project) {
     const isPath = /[\\/]/.test(project)
     // Only the full name: a part of it could open the wrong project.
     const name = project.trim().toLowerCase()
     const fits = all.filter(c => (isPath ? plain(c.folder) === plain(project) : path.basename(c.folder).toLowerCase() === name))
     if (fits.length === 1) return fits[0]
-    if (fits.length) throw new Told('More than one project has this name. Give the full path of the folder.')
-    throw new Told('No chat with Claude Code is saved for this project. Give the full name of its folder, or the whole path.')
+    if (fits.length) throw new Told(tell()('More than one project has this name. Give the full path of the folder.', '有不止一个项目叫这个名字，请写出文件夹的完整路径。'))
+    throw new Told(tell()('No chat with Claude Code is saved for this project. Give the full name of its folder, or the whole path.', '这个项目没有保存的 Claude Code 聊天。请写文件夹的全名或完整路径。'))
   }
   // The smallest project around the current folder.
   const here = all.filter(c => !isGeneral(c.folder) && isInside(cwd, c.folder)).sort((a, b) => plain(b.folder).length - plain(a.folder).length)

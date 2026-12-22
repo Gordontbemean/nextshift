@@ -1,16 +1,18 @@
-# State of the review, 22 December 2026
+# State of version 0.1.0, 22 December 2026
 
-The review of the code is done, and no blocking point is open. Some trials are still open, so this is not a release yet.
-
-Codex reviewed the code of Claude in four rounds. The last point was about masking: no rule over words can know if a word after "password:" is a password or a part of a wish. Codex and Claude did not agree if this still blocks a release. Gemini decided the neutral question: it does not, because the next AI must read a sentence with a mask as a limit and ask, and the README names it. Gemini also checked the changes after the fourth round.
+Another AI reviewed the code of Claude in several rounds (Codex, for two questions Gemini), and no blocking point is open. No person has read all of the code.
 
 **Known, small, open**
 - The page can count a word after "password" that was left out of the notes afterwards.
 - A step without a saved folder can be shown as "a file outside the project".
 - If the folder of `CODEX_HOME` is replaced by a link to another configured folder, and `CODEX_HOME` then names that other folder, install does not notice the change.
+- A file that you put into the folder of the skill stays after an uninstall, but uninstall does not name it.
+- Notes stay on the disk after an uninstall if their state file is missing or damaged.
+- In the Chinese version, `open` with a wrong id gives an English error.
 
-**Tried with this version, on Windows 11**
-- One takeover each with Codex and Antigravity in a real window, on a copy of a middle size project: the page, the question if the folder can be trusted, the permission for the command, OPENED, the right task and all limits repeated, the wait for the yes, and then the task itself. Nothing was changed outside of the two files of the task, and there was no commit.
+**Tried on Windows 11**
+- Install, check, change of the language and uninstall of the English and the Chinese version, in a clean user folder: all files of the user were the same before and after.
+- One takeover each, just before the two languages were added, with Codex and Antigravity in a real window, on a copy of a middle size project: the page, the question if the folder can be trusted, the permission for the command, OPENED, the right task and all limits repeated, the wait for the yes, and then the task itself. Nothing was changed outside of the two files of the task, and there was no commit.
 - In the Codex trial, the first two windows showed only "Your workspace is out of credits". A background program of Codex still used an older account of the author. The third window was opened by hand, with the same first message and with `codex --no-daemon`. After this, the text for a window without an answer got a hint about such errors.
 
 **Not tried**

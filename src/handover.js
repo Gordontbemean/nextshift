@@ -5,7 +5,7 @@ import os from 'node:os'
 import { findChat, isInside } from './chats.js'
 import { AIS, RULES, isFresh, makeNotes, mask } from './notes.js'
 import { preview } from './preview.js'
-import { beat, checkId, clean, newId, notesFiles, previewIsOn, readState, reason, saveNotes, saveState, silence, Told } from './store.js'
+import { beat, checkId, clean, newId, notesFiles, previewIsOn, readState, reason, saveNotes, saveState, silence, tell, Told } from './store.js'
 import { findProgram, openBrowser, openTerminal } from './system.js'
 
 const SHARED = ['shared', 'ready', 'opening', 'window', 'opened', 'manual']
@@ -95,7 +95,7 @@ export async function openAgain(id, parts) {
  * `show` gets the address of the page; `parts` replaces the browser and the window in tests.
  */
 export async function handOver({ id, to, project = null, cwd, newWindow = false, known = false, show = () => {}, timeout, parts = {} }) {
-  const { browser = openBrowser } = parts
+  const { browser = openBrowser } = parts, t = tell()
   let begun = known, shared = false
   const gone = () => { try { return begun && !readState(id) } catch { return false } }
   const put = s => { if (gone()) return 'cancelled'; saveState(id, { to, asked: project, ...s }); begun = true; return s.status }
@@ -104,7 +104,7 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     begun ||= !!readState(id)
     clean()
     const chat = findChat({ cwd, project })
-    if (!fs.statSync(chat.folder, { throwIfNoEntry: false })?.isDirectory()) throw new Told('The folder of this project does not exist any more.')
+    if (!fs.statSync(chat.folder, { throwIfNoEntry: false })?.isDirectory()) throw new Told(t('The folder of this project does not exist any more.', '这个项目的文件夹已经不存在了。'))
     const { notes, older, masked, doubt } = makeNotes(chat, to)
     const agreed = { to, project: chat.folder }
     const save = texts => {
@@ -119,10 +119,10 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     }
     if (previewIsOn()) {
       const warnings = []
-      if (isFresh(chat)) warnings.push('Claude worked in this chat less than three minutes ago. Stop it there first, or two AIs change the same files. Claude 刚才还在工作，请先停下它。')
-      if (doubt) warnings.push(`${doubt} places after a word like "password" hold ordinary words. They are not masked: look at them. 有 ${doubt} 处「密码」后面是普通文字，没有遮住，请自己看一下。`)
-      if (chat.broken) warnings.push(`${chat.broken} entries of the chat could not be read. 有 ${chat.broken} 条记录读不出来，可能缺内容。`)
-      if (mask(chat.folder)[1]) warnings.push('The path of the project looks like it holds a password. The AI gets this path as it is, because it works there. 项目路径里好像有密码，而 AI 会看到完整路径。')
+      if (isFresh(chat)) warnings.push(t('Claude worked in this chat less than three minutes ago. Stop it there first, or two AIs change the same files.', 'Claude 三分钟内还在这个对话里工作。请先停下它，不然两个 AI 会同时改同一批文件。'))
+      if (doubt) warnings.push(t(`Places where ordinary words come after a word like "password": ${doubt}. They are not masked, so look at them.`, `有 ${doubt} 处「密码」「password」这类词后面是普通文字，没有遮住，请自己看一下。`))
+      if (chat.broken) warnings.push(t(`Entries of the chat that could not be read: ${chat.broken}. Something can be missing.`, `有 ${chat.broken} 条聊天记录读不出来，可能缺内容。`))
+      if (mask(chat.folder)[1]) warnings.push(t('The path of the project looks like it holds a password. The AI gets this path as it is, because it works there.', '项目路径里好像有密码。AI 要在那里工作，所以会看到完整路径。'))
       let seen = false
       const page = await preview({ ai: AIS[to].name, company: AIS[to].company, project: chat.folder, masked, warnings, notes, older },
         { timeout, save, onSeen: () => { if (!seen) { seen = true; put({ status: 'asking' }) } } })
@@ -139,8 +139,8 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     return await openWindow(id, agreed, parts)
   } catch (e) {
     // After the yes the notes are there, whatever goes wrong with the window.
-    const why = reason(e, shared ? 'The new window could not be opened' : 'The saved chats could not be used')
-    return put(shared ? { ...readState(id), status: 'manual' } : { status: 'failed', why: why + ' Nothing was shared.' })
+    const why = reason(e, shared ? 'The new window could not be opened' : t('The saved chats could not be used', '保存的聊天用不了'))
+    return put(shared ? { ...readState(id), status: 'manual' } : { status: 'failed', why: why + t(' Nothing was shared.', '没有交出任何内容。') })
   }
 }
 
@@ -150,7 +150,7 @@ export function startWorker(app, { to, project, cwd, newWindow }) {
   saveState(id, { to, asked: project, status: 'starting' })
   const child = spawn(process.execPath, [app, 'worker', id, JSON.stringify({ to, project, cwd, newWindow })], { detached: true, stdio: 'ignore', windowsHide: true, cwd: os.homedir() })
   return new Promise(resolve => {
-    child.once('error', () => { saveState(id, { to, status: 'failed', why: 'The second process could not start. Nothing was shared.' }); resolve(id) })
+    child.once('error', () => { saveState(id, { to, status: 'failed', why: tell()('The second process could not start. Nothing was shared.', '第二个进程启动不了。没有交出任何内容。') }); resolve(id) })
     child.once('spawn', () => { child.unref(); resolve(id) })
   })
 }
@@ -167,7 +167,7 @@ export async function waitFor(id, ms = 45_000) {
         // Then the notes are there. No window was tried yet, or it is not known.
         if (s.status === 'shared') return { ...s, status: 'manual' }
         if (s.status === 'opening') return { ...s, status: 'unknown' }
-        return { ...s, status: 'failed', why: 'The process that shows the page has ended before the user decided. Ask the user to start again.' }
+        return { ...s, status: 'failed', why: tell()('The process that shows the page has ended before the user decided. Start again.', '还没做决定，显示页面的进程就结束了。请重新开始。') }
       }
     }
     if (!s || !Object.hasOwn(LIVE, s.status) || Date.now() >= end) return s

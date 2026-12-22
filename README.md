@@ -1,10 +1,8 @@
 # nextshift
 
-> **Not released yet.** The code is reviewed, but some trials are still open: see `REVIEW.md`.
+**English** · [中文版](README.zh-CN.md)
 
 **Claude Code stopped in the middle of your task? Say `take over` in Codex or Antigravity, and it goes on.**
-
-[中文说明](README.zh-CN.md)
 
 Claude Code runs out of quota, or it is down. Your task is half done, and the next AI knows nothing about it. nextshift reads the chat that Claude Code already saved on your computer, shows you what it would hand over, and after your yes the other AI goes on with the task. What you said comes along word for word, also the limits: "do not commit", "leave the tests alone", "only the login page".
 
@@ -12,22 +10,22 @@ Claude Code runs out of quota, or it is down. Your task is half done, and the ne
 
 ## What happens
 
-1. In Codex or Antigravity you say `take over`. (`接手` works too. `take over my-project` picks a project.)
-2. A page opens in your browser, on your computer only. It shows the text that would be shared. Things that look like passwords are already masked. You can change or delete whatever you want.
-3. You press **Share**, or **Cancel**. Before that, the other AI gets no text from nextshift.
+1. In Codex or Antigravity you say `take over`. (`take over my-project` picks a project.)
+2. A page opens in your browser, on your computer only. It shows the text that would be shared. Things that look like passwords are already masked. You can change or delete whatever you want in the text. The other AI also gets the path of the project folder, because it works there.
+3. You press **Share with Codex** (or **Share with Antigravity**), or **Cancel**. Before that, the other AI gets no text from nextshift.
 4. The AI says what it understood: the task, where it stands, your limits. It waits for your yes.
 5. It works. Before each commit, push or delete it asks you.
 
 The other AI may need your permission to run the command. In an automatic mode it can refuse on its own; then start it in a terminal: `node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex` (or `agy`).
 
-If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project.
+If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project. For this the command `codex` or `agy` must be on your computer; if it is not, nextshift tells you what to do by hand.
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. In PowerShell:
+You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or Antigravity. One of the two is enough. In PowerShell, for the English version:
 
 ```powershell
-irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
+$env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
 ```
 
 macOS and Linux (not tried yet):
@@ -36,9 +34,11 @@ macOS and Linux (not tried yet):
 curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | sh
 ```
 
-You would rather not run a script from the internet? Download the repository, look at it, and run `node bin/nextshift.js install` in its folder. There are no dependencies.
+You would rather not run a script from the internet? Download the repository, look at it, and run `node bin/nextshift.js install --language en` in its folder. There are no dependencies.
 
 Open a new chat in Codex or Antigravity after the install.
+
+The page, its buttons and the messages of nextshift are in English in this version. There is also a [Chinese version](README.zh-CN.md). It is the same program: to change it, run the install line of the other version, or `node "$HOME\.nextshift\app\bin\nextshift.js" config language zh`. The fixed rules for the next AI are in English in both. The AI is told to answer in the language that you used in the chat.
 
 **What the install changes:** it copies the program to `~/.nextshift`, adds a skill named `nextshift` for each AI that you have, and adds a block of three lines, with its marks, to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, so that the AI knows the words. The skill is in `~/.agents/skills` for Codex and in `~/.gemini/config/skills` for Antigravity. If you use `CODEX_HOME` or an `AGENTS.override.md`, the block goes there, because Codex reads that one. It does not touch the settings for trust, sandbox or approval.
 
@@ -54,7 +54,7 @@ node "$HOME\.nextshift\app\bin\nextshift.js" doctor
 node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
 ```
 
-This removes the program, the notes, the skill and exactly that block. Files that you made or changed there stay, and it tells you where they are. What Codex or Antigravity already read stays in their own chat history.
+This removes the program, the notes, the skill and exactly that block. Files that you put into the folders of the program or the skill, or changed there, stay, and it tells you where they are. The shared notes and the settings are always deleted, also if you changed them: copy them first if you want to keep them. What Codex or Antigravity already read stays in their own chat history.
 
 ## What it can and cannot do
 
@@ -66,6 +66,8 @@ This removes the program, the notes, the skill and exactly that block. Files tha
 - **Older answers of Claude are left out** (after 30,000 characters together), and of a long answer only the last 3,000 characters come along, so that the notes do not use up the quota of the next AI. Your own messages all come along. When they are very long, the older ones are in a second file that the AI reads too.
 - **There is no way back to Claude yet.** You can of course open Claude Code again and tell it to look at the changes.
 - Claude Code can change the form of its chats at any time. What nextshift cannot assign with certainty is marked "not sure" in the text.
+
+What was tried and what was not is in [REVIEW.md](REVIEW.md).
 
 Turn the preview off, if you know what you do. Then your chat goes to the other AI without a question. (`on` turns it on again.)
 
@@ -87,7 +89,7 @@ node "$HOME\.nextshift\app\bin\nextshift.js" config preview off
 
 ## Privacy
 
-nextshift sends nothing anywhere. It has no telemetry and no account. After your yes, the other AI reads the notes, and then they are with OpenAI or Google under your terms with them. Details: [PRIVACY.md](PRIVACY.md).
+nextshift itself uploads nothing. It has no telemetry and no account. After your yes, the other AI reads the notes, and then they are with OpenAI or Google under your terms with them. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Development
 
