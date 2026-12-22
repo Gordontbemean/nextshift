@@ -22,7 +22,7 @@ Another AI reviewed the code of Claude in several rounds (Codex, for two questio
 - `test/mac-check.sh`, run by the author, who reports that everything passed: the tests, the install, the page, a new Terminal window in the right folder, OPENED, and the uninstall. The chat and the Codex in it are made up.
 - One takeover with the real Codex app, by the author, who reports: the word 接手 in a new chat, the page, both limits repeated, the wait for the yes, and then only the one file of the task. The work went on in the same chat, because it was already in the project.
 - Three takeovers of made-up practice chats, by the author, seen in screenshots: Codex 0.179.0 in a new Terminal window, Antigravity 1.6.1 in a new Terminal window, and the words "take over" in a new chat of the Antigravity app. Each one named the task and the limits and waited for the yes. After that each folder held only the one file of its task.
+- After the release: the Chinese install line from GitHub, over an older install of the same version. It ended with 安装完成 (installed).
 
 **Not tried**
 - Linux.
-- The one line install from GitHub on a Mac.
