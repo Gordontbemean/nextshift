@@ -6,10 +6,10 @@
 
 **What the other company gets:** after you press Share, Codex (OpenAI) or Antigravity (Google) reads the notes: the text on the page as you left it, the path of the project folder, and fixed rules. From then on it is in their chat history, and your terms with them count. nextshift cannot take it back, also not with `uninstall`.
 
-**What is in the notes:** your messages, answers of Claude (shortened), its task list and summary, and short names of its last steps. No commands, and no file paths outside the project from these steps. But your messages and the answers can name anything that was in the chat, for example names of people, customers or files. That is why you see the text first.
+**What is in the notes:** your messages, answers of Claude (shortened), its task list and summary, and its last steps: the name of the tool and the file, if it is in the project. No commands and no descriptions from these steps. But your messages and the answers can name anything that was in the chat, for example names of people, customers or files. That is why you see the text first.
 
-**What is masked:** private keys, common kinds of access keys, passwords in web addresses, and values after words like "password" or "api key". This does not find everything.
+**What is masked:** private keys, common kinds of access keys, passwords in web addresses, and values after words like "password" or "api key". This does not find everything. The path of the project folder is not masked where the AI needs it to work; the page warns you if a password seems to be in it.
 
-**What stays on your computer:** the shared notes in `~/.nextshift/notes`, and the state of each handover in `~/.nextshift/state`. They are deleted at the first handover after seven days, or with `uninstall`. If you cancel, no notes are written.
+**What stays on your computer:** the shared notes in `~/.nextshift/notes`, and the state of each handover in `~/.nextshift/state`. Files older than seven days are deleted at the next handover, and all of them with `uninstall`. If you cancel, no notes are written.
 
 **Turning the preview off** (`config preview off`) means that the notes go to the other AI as soon as you say "take over". The mask stays on.

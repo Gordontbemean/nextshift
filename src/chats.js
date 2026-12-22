@@ -97,16 +97,18 @@ export function readChat(file) {
     const at = Date.parse(r.timestamp), when = Number.isNaN(at) ? '' : new Date(at).toISOString(), message = object(r.message), [by, text] = author(r)
     const human = by === 'USER', unsure = by === 'NOT SURE'
     const texts = []
-    let said = human ? [text] : [], answered = false, active = r.type === 'assistant'
+    // An entry of unclear origin can hold an answer to a question: that one is surely from the user. All stays in its order.
+    const who = human ? 'USER' : 'NOT SURE'
+    let said = text ? [[who, text]] : [], answered = false, active = r.type === 'assistant'
     if (r.type === 'user' && r.isCompactSummary) c.summary = words(message.content)
     if ((r.type === 'user' || r.type === 'assistant') && Array.isArray(message.content) && !r.isCompactSummary) {
-      if (human) said = [] // answers and words in the order in which they are written
+      if (human || unsure) said = [] // answers and words in the order in which they are written
       let typed = [] // a text and its images are one message
       for (const b of message.content.map(object)) {
-        if (human && (b.type === 'text' || b.type === 'image')) {
+        if ((human || unsure) && (b.type === 'text' || b.type === 'image')) {
           if (typed.length) said.pop()
           typed.push(b)
-          said.push(words(typed))
+          said.push([who, words(typed)])
         } else typed = []
         if (b.type === 'tool_result') {
           // The answer of the user to a question of Claude is no work of Claude.
@@ -114,14 +116,14 @@ export function readChat(file) {
           results.add(b.tool_use_id)
           if (questions.has(b.tool_use_id) && !b.is_error) {
             answered = true
-            said.push('[answer to a question of Claude] ' + words(b.content))
+            said.push(['USER', '[answer to a question of Claude] ' + words(b.content)])
           }
         } else if (b.type === 'tool_use') {
           const name = String(b.name), input = object(b.input), tasks = input.items ?? input.todos
           if (name === 'AskUserQuestion') questions.add(b.id)
           if (/(^TodoWrite|update_plan)$/.test(name)) c.tasks = Array.isArray(tasks) ? tasks.map(object) : c.tasks
-          // No commands and no paths outside the project: they can hold something private.
-          else steps.push([b.id, name, String(input.description ?? ''), String(input.file_path ?? '')])
+          // No commands, no descriptions and no paths outside the project: they can hold something private.
+          else steps.push([b.id, name, String(input.file_path ?? '')])
         } else if (b.type === 'text' && r.type === 'assistant' && words(b.text ?? '')) texts.push(String(b.text))
       }
     }
@@ -129,35 +131,28 @@ export function readChat(file) {
     if (active && !human && !r.isApiErrorMessage && when > c.worked) c.worked = when // "limit reached" is no work
     // The folder in which Claude worked or the user wrote. A message of unclear origin proves neither.
     if (r.cwd && r.cwd !== worked && (human || answered || (active && !unsure)) && !isGeneral(r.cwd)) worked = r.cwd
-    start ??= r.cwd ?? null
+    if (!unsure) start ??= r.cwd ?? null
     if (human || answered) first ??= r.cwd ?? null
-    if (human || answered || unsure) {
+    said = said.filter(x => x[1].trim())
+    if (said.length) {
       if (human || answered || !c.typed) lastFolder = r.cwd ?? lastFolder
       if (when > c.asked) c.asked = when
-      for (const x of said) if (x) c.said.push(['USER', x])
-      if (unsure) c.said.push(['NOT SURE', text])
-      if (said.some(Boolean) && when > c.typed) c.typed = when
+      c.said.push(...said)
+      if (said.some(x => x[0] === 'USER') && when > c.typed) c.typed = when
     }
     if (when > c.saved) c.saved = when
   }
   c.folder = lastFolder
-  // The project is where the user wrote first. Another entry shows it only if no message is surely from the user.
+  // The project is where the user wrote first. Without a message that is surely from the user: where the first entry of a known origin was.
   first ??= start
   if (first && isGeneral(first)) {
     // Claude was started in a general folder and went into the project later.
     const place = lastFolder && !isGeneral(lastFolder) ? lastFolder : worked
     if (place) c.folder = projectOf(place)
-  } else if (first && (!lastFolder || isInside(lastFolder, first))) c.folder = first
+  } else if (first && (!lastFolder || isInside(lastFolder, first))) c.folder = projectOf(first) // Claude can have been started in a folder inside the project
   const top = c.folder
-  c.steps = steps.slice(-25).map(([id, name, what, target]) => [name, clear(what, top) || inner(target, top), results.has(id)])
+  c.steps = steps.slice(-25).map(([id, name, target]) => [name, inner(target, top), results.has(id)])
   return c
-}
-
-/** What Claude wrote about a step. Not if it names a place outside the project: that can be something private. */
-function clear(what, folder) {
-  let rest = what.replaceAll('\\', '/').toLowerCase()
-  if (folder) rest = rest.replaceAll(plain(folder).replaceAll('\\', '/').toLowerCase() + '/', '')
-  return /(?<![\w.])(?:[a-z]:\/|~\/|\/\/?[\w.-]+\/)/.test(rest) ? 'a step with a place outside the project' : what
 }
 
 function inner(target, folder) {

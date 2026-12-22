@@ -105,3 +105,19 @@ test('from home into a marked subproject, retain the last 25 steps only', () => 
   assert.equal(c.folder, sub)
   assert.deepEqual(c.steps.map(s => s[1]), steps.slice(2).map(s => 'f' + s.id))
 })
+test('an answer in an entry of unclear origin keeps its place', () => {
+  const c = readChat(log('q', dir('repo'), 1, bot(tool('q', 'AskUserQuestion')), user([text('Do not edit files'), result('q', 'Lift that'), text('Continue')], {})))
+  assert.deepEqual(c.said.map(([who, s]) => who + ' ' + s.split('] ').at(-1)), ['NOT SURE Do not edit files', 'USER Lift that', 'NOT SURE Continue'])
+})
+test('an entry without words does not make a chat newer', () => {
+  const a = log('a', dir('one'), 1, user('do it'))
+  log('b', dir('two'), 5, user([result('x', 'output')]))
+  assert.equal(findChat({ cwd: dir('else') }).file, a)
+})
+test('Claude was started in a folder inside the project', () => {
+  dir('A', '.git')
+  const a = log('a', dir('A', 'src'), 1, user('do it'))
+  log('b', dir('B'), 5, user('newer'))
+  const c = findChat({ cwd: dir('A') })
+  assert.deepEqual([c.file, c.folder], [a, dir('A')])
+})

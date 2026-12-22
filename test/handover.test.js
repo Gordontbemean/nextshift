@@ -5,13 +5,11 @@ import os from 'node:os'
 import { join } from 'node:path'
 import http from 'node:http'
 import cp from 'node:child_process'
-import { EventEmitter } from 'node:events'
-import { syncBuiltinESMExports } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { preview } from '../src/preview.js'
-import { describe, handOver, takeNotes, waitFor } from '../src/handover.js'
+import { command, describe, handOver, openAgain, takeNotes, waitFor } from '../src/handover.js'
 import { newId, checkId, readState, saveState, notesFiles, previewIsOn, setPreview } from '../src/store.js'
-import { openTerminal } from '../src/system.js'
+import { findProgram, openTerminal } from '../src/system.js'
 
 let home, running
 test.beforeEach(t => {
@@ -40,7 +38,7 @@ test.beforeEach(() => {
   file = join(home, '.claude', 'projects', 'bucket', 'chat.jsonl')
   fs.mkdirSync(repo)
   fs.mkdirSync(join(file, '..'), { recursive: true })
-  const rows = ['OLD_LIMIT\r\nno commit', 'PRIVATE_WORDS password=pw987654\r\n' + 'x'.repeat(200000)]
+  const rows = ['OLD_LIMIT\r\nno commit', 'PRIVATE_WORDS password=pw987654\r\n' + 'x'.repeat(199950)]
   fs.writeFileSync(file, rows.map((content, i) => JSON.stringify({
     cwd: repo, timestamp: new Date(1000 + i).toISOString(), type: 'user', origin: { kind: 'human' }, message: { content }
   })).join('\n') + '\n{')
@@ -267,27 +265,98 @@ test('uninstall during window launch must not recreate state', async () => {
   await run({ newWindow: true })
   assert.ok(!fs.existsSync(root))
 })
-if (process.platform === 'win32') test('Windows spawn contract without starting cmd', async t => {
-  const original = process.env.SystemRoot, exe = join(home, 'A & B', 'agy.cmd')
-  process.env.SystemRoot = home
-  const mock = t.mock.method(cp, 'spawn', (...args) => {
-    calls.push(args)
-    const child = Object.assign(new EventEmitter(), { unref() {} })
-    queueMicrotask(() => child.emit('spawn'))
-    return child
-  })
+// This opens a real window for a moment. The program in it is a small script that writes down what it got.
+if (process.platform === 'win32') test('a real window: paths with & ( ) ^ and spaces, plain words, the folder, a clean environment', async () => {
+  const tools = join(home, 'A & B (1)^'), folder = join(home, 'my project & 100% (a)!'), exe = join(tools, 'codex.cmd'), out = join(tools, 'out.txt')
+  for (const d of [tools, folder]) fs.mkdirSync(d)
+  fs.writeFileSync(exe, '@echo off\r\n>"%~dp0out.tmp" echo %*\r\n>>"%~dp0out.tmp" set\r\n>>"%~dp0out.tmp" dir /b\r\nren "%~dp0out.tmp" out.txt\r\nexit\r\n')
+  fs.writeFileSync(join(folder, 'codex.cmd'), '@echo off\r\n>"%~dp0wrong.txt" echo x\r\nexit\r\n')
+  process.env.PATH = [folder.slice(home.length + 1), tools].join(';')
+  process.env.CODEX_TEST = 'x'
   try {
-    syncBuiltinESMExports()
-    assert.equal(await openTerminal(exe, ['-i', 'notes ' + id], repo), true)
-    const [[program, args, options]] = calls
-    assert.equal(program, join(home, 'System32', 'cmd.exe'))
-    assert.equal(options.cwd, repo)
-    assert.ok(args.at(-1).includes('"' + exe + '" -i "notes ' + id + '"'))
-    assert.ok(!args.join(' ').includes(repo))
-  } finally {
-    mock.mock.restore()
-    syncBuiltinESMExports()
-    if (original == null) delete process.env.SystemRoot
-    else process.env.SystemRoot = original
+    assert.equal(findProgram('codex'), exe)
+    assert.equal(await openTerminal(exe, ['-i', 'notes ' + id + ', and follow.'], folder), true)
+    for (let n = 0; n < 60 && !fs.existsSync(out); n++) await new Promise(r => setTimeout(r, 100))
+    const text = fs.readFileSync(out, 'utf8')
+    assert.equal(text.split('\r\n')[0], '-i "notes ' + id + ', and follow."')
+    assert.match(text, /^codex\.cmd\r$/m) // the list of the current folder
+    assert.doesNotMatch(text, /^CODEX_TEST=/m)
+    assert.ok(!fs.existsSync(join(folder, 'wrong.txt')))
+    await new Promise(r => setTimeout(r, 300)) // the window closes itself
+  } finally { delete process.env.CODEX_TEST }
+  await assert.rejects(openTerminal(exe, ['a" & calc'], folder))
+  assert.equal(await openTerminal(join(home, 'a%b', 'codex.exe'), ['x'], folder), false)
+})
+test('the page says shared only after the notes are saved; a failed save leaves nothing', async t => {
+  const { url, done } = await live()
+  const write = fs.writeFileSync
+  t.mock.method(fs, 'writeFileSync', (f, ...args) => {
+    if (String(f).includes(id + '.md')) throw Object.assign(new Error(repo), { code: 'ENOSPC' })
+    return write(f, ...args)
+  })
+  assert.equal((await request(url, '/share', untouched)).code, 500)
+  assert.equal(await done, 'failed')
+  const s = readState(id)
+  assert.match(s.why, /ENOSPC.*Nothing was shared/)
+  assert.doesNotMatch(JSON.stringify(s), privateText)
+  assert.deepEqual(fs.readdirSync(join(root, 'notes')), [])
+})
+test('open ID uses the agreed notes again, not the chat', async () => {
+  const { url, done } = await live()
+  await request(url, '/share', { notes: 'only this', older: '' })
+  assert.equal(await done, 'ready')
+  assert.deepEqual(fs.readdirSync(join(root, 'notes')), [id + '.md'])
+  fs.rmSync(file)
+  const s = await openAgain(id, { wait: 0, program: () => join(home, 'codex.exe'), terminal: (...a) => { calls.push(a); return true } })
+  assert.equal(s.status, 'window')
+  assert.equal(calls.at(-1)[2], repo)
+  assert.equal(fs.readFileSync(notesFiles(id).notes, 'utf8'), 'only this')
+  saveState(id, { to: 'codex', status: 'asking' })
+  await assert.rejects(openAgain(id, {}))
+})
+test('READY only with all files, in the order older, then newer', async () => {
+  setPreview(false)
+  assert.equal(await run(), 'ready')
+  const files = notesFiles(id), text = describe(id, readState(id), app)[1]
+  assert.ok(text.indexOf(files.older) > 0 && text.indexOf(files.older) < text.indexOf(files.notes))
+  fs.rmSync(files.older)
+  assert.equal(describe(id, readState(id), app)[0], 'FAILED')
+  assert.throws(() => takeNotes(id))
+})
+test('a worker that died: before the yes FAILED, after the yes never "nothing was shared"', async () => {
+  const old = new Date(Date.now() - 200_000)
+  for (const [status, last] of [['asking', 'FAILED'], ['opening', 'WINDOW']]) {
+    saveState(id, { to: 'codex', status, project: repo })
+    fs.utimesSync(join(root, 'state', id + '.json'), old, old)
+    const [got, text] = describe(id, await waitFor(id, 0), app)
+    assert.equal(got, last)
+    assert.doesNotMatch(text, /nothing was shared/i)
   }
+})
+test('uninstall before the worker begins: it writes nothing', async () => {
+  assert.equal(await run({ known: true }), 'cancelled')
+  assert.ok(!fs.existsSync(root))
+})
+test('the way without a page keeps the project that the AI named, as literal text', () => {
+  const s = { to: 'codex', status: 'unseen', asked: "logs$HOME's" }
+  assert.ok(describe(id, s, app)[1].includes(process.platform === 'win32' ? "--project 'logs$HOME''s'" : "--project 'logs$HOME'\\''s'"))
+  assert.equal(command('C:/a$b/x.js'), "node 'C:/a$b/x.js'")
+})
+test('a path with something like a password is named on the page', async () => {
+  const cwd = join(home, 'password=project991')
+  fs.mkdirSync(cwd)
+  fs.writeFileSync(file, JSON.stringify({ cwd, timestamp: '2026-01-01T00:00:00Z', type: 'user', origin: { kind: 'human' }, message: { content: 'go' } }))
+  const { url } = await live()
+  const { warnings, notes } = JSON.parse((await request(url, '/data')).text)
+  assert.ok(warnings.some(w => w.includes('path')))
+  assert.doesNotMatch(notes, /project991/)
+  await request(url, '/cancel', {})
+})
+test('old notes go away at the next handover, other files stay', async () => {
+  const old = new Date(Date.now() - 8 * 86400_000), folder = join(root, 'notes')
+  fs.mkdirSync(folder, { recursive: true })
+  for (const f of ['0123456789abcdef.md', '0123456789abcdef-older.md', '0123456789abcdef my own.md']) { fs.writeFileSync(join(folder, f), ''); fs.utimesSync(join(folder, f), old, old) }
+  setPreview(false)
+  await run()
+  assert.deepEqual(fs.readdirSync(folder).filter(f => f.startsWith('0123')), ['0123456789abcdef my own.md'])
 })

@@ -87,8 +87,8 @@ test('both AIs, override, repeated install, doctor, byte-exact removal including
     assert.match(read(f), /take over.*接手/)
   }
   for (const f of [skill, other]) {
-    assert.ok(read(f).includes('node "' + app.replaceAll('\\', '/') + '" start --to'))
-    assert.doesNotMatch(read(f), /\{\{APP\}\}/)
+    assert.ok(read(f).includes('node "' + app.replaceAll('\\', '/') + '" start --agent --to'))
+    assert.doesNotMatch(read(f), /\{\{/)
   }
   expect(doctor(), 'OK')
   put(join(root, 'config.json'), '{}')
@@ -153,6 +153,7 @@ test('manifest cannot redirect cleanup or claim arbitrary bytes', () => {
   const f = join(root, 'manifest.json'), m = JSON.parse(read(f)), keep = join(home, 'keep')
   mkdir(keep)
   m.folders.push(keep)
+  m.folders.push(root)
   m.rules.Codex.added = fs.readFileSync(codex).toString('base64')
   put(f, JSON.stringify(m))
   uninstall()
@@ -195,4 +196,74 @@ test('uninstall never removes an empty directory beyond a replaced ancestor', ()
   link(target, join(home, '.agents'))
   uninstall()
   assert.ok(fs.existsSync(empty))
+})
+test('files that nextshift did not make: refused before, kept after', () => {
+  both()
+  for (const f of ['notes/family.txt', 'config.json', 'other']) {
+    put(join(root, f), '{"preview":false}')
+    refused()
+    fs.rmSync(root, { recursive: true })
+  }
+  put(join(root, 'notes', '0123456789abcdef.md'), 'from a try before the install')
+  expect(install(), 'INSTALLED')
+  const own = [join(root, 'notes', 'family.txt'), join(root, 'app', 'src', 'mine.js')]
+  for (const f of own) put(f, 'mine')
+  assert.match(expect(uninstall(), 'REMOVED'), /stays/)
+  assert.deepEqual(tree(root), [['app', [['src', [['mine.js', tree(join(root, 'app', 'src'))[0][1]]]]]], ['notes', [['family.txt', tree(join(root, 'notes'))[0][1]]]]])
+})
+test('changed skills are kept at every install and never replace each other', () => {
+  both()
+  expect(install(), 'INSTALLED')
+  for (const x of ['one', 'two']) {
+    fs.appendFileSync(skill, x)
+    assert.match(expect(install(), 'INSTALLED'), /kept as/)
+  }
+  fs.appendFileSync(skill, 'three')
+  expect(uninstall(), 'REMOVED')
+  const kept = fs.readdirSync(dirname(skill)).map(f => read(join(dirname(skill), f)))
+  assert.deepEqual(kept.map(x => x.trimEnd().split('\n').at(-1).replace(/.*(one|two|three)$/, '$1')).sort(), ['one', 'three', 'two'])
+})
+test('marks from somebody else are not ours', () => {
+  both()
+  put(codex, 'pre\n' + start + '\nmine\n' + end + '\npost')
+  refused()
+})
+test('the old version cannot be deleted completely: the new one works and the message says it', t => {
+  both()
+  expect(install(), 'INSTALLED')
+  const rm = fs.rmSync
+  t.mock.method(fs, 'rmSync', (f, ...args) => {
+    if (String(f).includes('app.last') && String(f).includes('cli.js')) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    return rm(f, ...args)
+  })
+  assert.match(expect(install(), 'INSTALLED'), /app\.last/)
+  assert.ok(read(app).length && read(join(root, 'app', 'src', 'cli.js')).length)
+})
+test('another CODEX_HOME at uninstall and at the next install', () => {
+  both()
+  const custom = join(home, 'custom'), rules = join(custom, 'AGENTS.md')
+  put(rules, original)
+  process.env.CODEX_HOME = custom
+  expect(install(), 'INSTALLED')
+  assert.ok(read(rules).includes(start))
+  delete process.env.CODEX_HOME
+  expect(install(), 'INSTALLED')
+  assert.equal(read(rules), original)
+  process.env.CODEX_HOME = custom
+  expect(uninstall(), 'REMOVED')
+  assert.equal(read(codex), original)
+  assert.equal(read(rules), original)
+})
+test('a junction inside .nextshift blocks install and uninstall', () => {
+  both()
+  const target = join(home, 'photos')
+  put(join(target, '0123456789abcdef.md'), 'mine')
+  mkdir(root)
+  link(target, join(root, 'notes'))
+  refused()
+  fs.rmdirSync(join(root, 'notes'))
+  expect(install(), 'INSTALLED')
+  link(target, join(root, 'notes'))
+  expect(uninstall(), 'FAILED')
+  assert.equal(read(join(target, '0123456789abcdef.md')), 'mine')
 })

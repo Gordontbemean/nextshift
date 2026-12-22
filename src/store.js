@@ -17,8 +17,12 @@ export function checkId(id) {
   return id
 }
 
+export const FILES = { state: /^[0-9a-f]{16}\.json$/, notes: /^[0-9a-f]{16}(?:-older)?\.md$/ }
+export const isLink = file => !!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
+
 /** One step: nobody reads half of a file. */
 export function writeFile(file, text) {
+  if (isLink(path.dirname(file)) || isLink(home())) throw new Told('The folder .nextshift, or one in it, is a link to another place. nextshift writes nothing there.')
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const next = `${file}.${process.pid}.new`
   try {
@@ -55,16 +59,23 @@ export function notesFiles(id) {
 }
 export function saveNotes(id, notes, older) {
   const to = notesFiles(id)
-  if (older) writeFile(to.older, older)
-  writeFile(to.notes, notes)
+  try {
+    if (older) writeFile(to.older, older)
+    writeFile(to.notes, notes)
+  } catch (e) {
+    for (const file of Object.values(to)) fs.rmSync(file, { force: true })
+    throw e
+  }
 }
 
 /** Notes and states older than seven days go away. */
 export function clean(now = Date.now()) {
+  if (isLink(home())) return
   for (const place of ['notes', 'state']) {
     const folder = path.join(home(), place)
+    if (isLink(folder)) continue
     for (const name of fs.existsSync(folder) ? fs.readdirSync(folder) : []) {
-      if (!/^[0-9a-f]{16}/.test(name)) continue
+      if (!FILES[place].test(name)) continue
       const file = path.join(folder, name), s = fs.statSync(file, { throwIfNoEntry: false })
       if (s?.isFile() && now - s.mtimeMs > 7 * DAY) fs.rmSync(file, { force: true })
     }

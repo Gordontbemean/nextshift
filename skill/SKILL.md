@@ -9,20 +9,23 @@ Claude Code cannot go on, and the user wants you to go on with its last task. Us
 
 Run this command, outside the sandbox if you have one, because it opens a page in the browser of the user. Ask for the permission in your normal way:
 
-    node "{{APP}}" start --to NAME
+    {{NODE}} start --agent --to NAME
 
-NAME is `codex` if you are Codex, `agy` if you are Antigravity. If the user named a project, add `--project "THE NAME"`.
+NAME is `codex` if you are Codex, `agy` if you are Antigravity. If the user named a project, add `--project 'THE NAME'`, in single quotes and exactly as the user wrote it. A single quote inside the name is written twice in PowerShell, and as `'\''` in sh.
 
 Then follow what it prints. The last line is the status:
 - WAITING: tell the user to look at the page in the browser, then run the printed `wait` command in the same way. Repeat it.
-- READY: read the printed files and follow the printed rules.
+- READY: read the printed files in the printed order and follow the printed rules.
 - OPENED, WINDOW, MANUAL: tell the user what it printed. Do nothing else here.
 - CANCELLED, EXPIRED, FAILED: tell the user the reason and stop. Never say that the work goes on.
 
 If the user or your first message names an id (`notes ID`), run this instead and follow what it prints:
 
-    node "{{APP}}" notes ID
+    {{NODE}} notes ID
 
-If READY came, but you cannot work in this project from this chat, run `start` again with `--new-window`.
-If you may not run the command, show it to the user to run in a terminal.
+If READY came, but you cannot work in this project from this chat, run this with the printed id. It opens a new window with the same notes:
+
+    {{NODE}} open ID
+
+If you may not run the command, show it to the user without `--agent`, to run in a terminal of their own.
 Never read the folder of Claude Code yourself, and never answer the page for the user: the user decides there what you may see.

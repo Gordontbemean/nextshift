@@ -36,23 +36,38 @@ curl -fsSL https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.sh |
 
 装好以后，在 Codex 或 Antigravity 里开一个新对话。
 
-**安装会改什么：** 把程序放到 `~/.nextshift`；给你有的每个 AI 加一个叫 `nextshift` 的 skill；在 `~/.codex/AGENTS.md` 和 `~/.gemini/GEMINI.md` 里加几行带标记的说明，让 AI 认得这几个词。信任、sandbox、批准这些设置都不会动。
+**安装会改什么：** 把程序放到 `~/.nextshift`；给你有的每个 AI 加一个叫 `nextshift` 的 skill；在 `~/.codex/AGENTS.md` 和 `~/.gemini/GEMINI.md` 里加一段三行的说明（含首尾标记），让 AI 认得这几个词。skill 放在 `~/.agents/skills`（Codex）和 `~/.gemini/config/skills`（Antigravity）。如果你用了 `CODEX_HOME` 或 `AGENTS.override.md`，这段说明就加在那里，因为 Codex 读的是那一份。信任、sandbox、批准这些设置都不会动。
 
-**检查：** `node ~/.nextshift/app/bin/nextshift.js doctor`
+**检查**（这一行在 PowerShell 和 sh 里都能用；在 sh 里请把 `\` 写成 `/`）：
 
-**卸载：** `node ~/.nextshift/app/bin/nextshift.js uninstall`。程序、交接内容、skill 和加进去的那几行都会删掉。Codex 或 Antigravity 已经读过的内容，会留在它们自己的聊天记录里。
+```powershell
+node "$HOME\.nextshift\app\bin\nextshift.js" doctor
+```
+
+**卸载：**
+
+```powershell
+node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
+```
+
+程序、交接内容、skill 和加进去的那一段都会删掉。你自己放进去或改过的文件会留下，并告诉你在哪里。Codex 或 Antigravity 已经读过的内容，会留在它们自己的聊天记录里。
 
 ## 它做不到什么
 
 - **拦不住另一个 AI 去 commit。**「commit、push、删除前先问」只是给 AI 的指令。真正的限制，要靠你自己在 Codex 或 Antigravity 里设置。
 - **不保证遮住所有密码。** 点同意之前请自己看一遍。
+- **浏览器扩展能读到这个页面**，如果你允许过它读取网页内容。
 - **不能锁住 Claude 的文件夹。** 如果另一个 AI 的设置允许它读你所有的文件，它也能读 `~/.claude`。skill 里写明了不许读。
 - **必须有保存的聊天。** `~/.claude` 没了，或者 Claude Code 已经删掉旧聊天，就没有东西可接。
-- **Claude 较早的回答会省略**（超过大约 3 万字符的部分），免得交接内容把下一个 AI 的额度用光。你自己的话全部带过去；太长时，较早的放在第二个文件里，AI 也会读。
+- **Claude 较早的回答会省略**（合计 3 万字符以后的部分），很长的单条回答只带最后 3,000 个字符，免得交接内容把下一个 AI 的额度用光。你自己的话全部带过去；太长时，较早的放在第二个文件里，AI 也会读。
 - **还不能自动交还给 Claude。** 你可以重新打开 Claude Code，让它先看改了什么。
 - Claude Code 随时可能改变聊天的保存格式。nextshift 分不清是谁说的话，会标成「不确定」。
 
-清楚后果的话，可以关掉预览：`node ~/.nextshift/app/bin/nextshift.js config preview off`。之后聊天内容会不经询问直接交给另一个 AI。
+清楚后果的话，可以关掉预览。之后聊天内容会不经询问直接交给另一个 AI。（`on` 可以重新打开。）
+
+```powershell
+node "$HOME\.nextshift\app\bin\nextshift.js" config preview off
+```
 
 ## 其他工具
 
@@ -70,6 +85,8 @@ curl -fsSL https://raw.githubusercontent.com/OWNER/nextshift/v0.1.0/install.sh |
 
 nextshift 自己不会把任何东西发到网上，没有统计，也不用注册。你同意后，另一个 AI 会读这份内容，之后它就在 OpenAI 或 Google 那里，按你和它们的条款处理。详见 [PRIVACY.md](PRIVACY.md)（英文）。
 
-## 许可
+## 开发
 
-[MIT](LICENSE)。本项目与 Anthropic、OpenAI、Google 无关。
+`node --test` 运行测试。测试只用临时文件夹里编造的聊天。在 Windows 上会有一个窗口闪一下。
+
+[MIT 许可](LICENSE)。本项目并非由 Anthropic、OpenAI 或 Google 制作，也没有得到它们的支持。

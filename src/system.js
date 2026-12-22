@@ -24,12 +24,14 @@ export function findProgram(name, env = process.env) {
   return null
 }
 
-function run(program, args, options = {}) {
+/** Starts a program. `ends`: wait until it ended without an error. */
+function run(program, args, { ends = false, ...options } = {}) {
   return new Promise(resolve => {
     let child
     try { child = spawn(program, args, { stdio: 'ignore', detached: !windows, windowsHide: true, ...options }) } catch { return resolve(false) }
     child.once('error', () => resolve(false))
-    child.once('spawn', () => { child.unref(); resolve(true) })
+    if (ends) child.once('exit', code => resolve(code === 0))
+    else child.once('spawn', () => { child.unref(); resolve(true) })
   })
 }
 
@@ -61,11 +63,12 @@ export async function openTerminal(program, words, folder) {
   if (windows) {
     // cmd changes % and ends the text at a quote, also inside quotes.
     if (/["%\r\n]/.test(program)) return false
-    const line = `start "nextshift" cmd.exe /d /k ""${program}" ${words.map(w => (/^-/.test(w) ? w : `"${w}"`)).join(' ')}"`
-    return run(system32('cmd.exe'), ['/d', '/s', '/c', `"${line}"`], { cwd: folder, env, windowsVerbatimArguments: true })
+    // The first cmd sees the path outside of quotes, because two quotes stand before it. The second one sees it inside.
+    const line = `start "nextshift" cmd.exe /d /k ""${program.replace(/[&|<>()^]/g, '^$&')}" ${words.map(w => (/^-/.test(w) ? w : `"${w}"`)).join(' ')}"`
+    return run(system32('cmd.exe'), ['/d', '/s', '/c', `"${line}"`], { cwd: folder, env, windowsVerbatimArguments: true, ends: true })
   }
   const line = `cd ${single(folder)} && ${[program, ...words].map(single).join(' ')}`
-  if (process.platform === 'darwin') return run('/usr/bin/osascript', ['-e', 'on run a', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'do script (item 1 of a)', '-e', 'end tell', '-e', 'end run', line], { env })
+  if (process.platform === 'darwin') return run('/usr/bin/osascript', ['-e', 'on run a', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'do script (item 1 of a)', '-e', 'end tell', '-e', 'end run', line], { env, ends: true })
   for (const [name, ...before] of [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xterm', '-e']]) {
     const terminal = findProgram(name)
     if (terminal && await run(terminal, [...before, program, ...words], { cwd: folder, env })) return true

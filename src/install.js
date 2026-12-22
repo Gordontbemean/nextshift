@@ -5,7 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chatFiles, claudeFolder } from './chats.js'
-import { home, previewIsOn, writeFile } from './store.js'
+import { command } from './handover.js'
+import { FILES, home, previewIsOn, writeFile } from './store.js'
 import { findProgram } from './system.js'
 
 const SOURCE = fileURLToPath(new URL('..', import.meta.url))
@@ -28,7 +29,7 @@ function places() {
 }
 
 const block = () => `${START}\nIf the user says only "take over", "接手" or "nextshift" (also with a project name or an id), use the skill nextshift: read its SKILL.md and follow it. Otherwise ignore this part.\n${END}\n`
-const skillText = () => fs.readFileSync(path.join(SOURCE, 'skill', 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n').replaceAll('{{APP}}', app())
+const skillText = () => fs.readFileSync(path.join(SOURCE, 'skill', 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n').replaceAll('{{NODE}}', command(app()))
 
 /** Is a folder of this path a link (also a junction)? Then nextshift writes and deletes nothing there. */
 function link(file) {
@@ -44,6 +45,25 @@ function readManifest() {
     const m = JSON.parse(fs.readFileSync(manifestFile(), 'utf8'))
     return m?.made === 'nextshift' ? m : null
   } catch { return null }
+}
+
+/** The files of one of our folders that nextshift made there itself. Everything else belongs to the user. */
+function ourFiles(m) {
+  const list = (Array.isArray(m?.files) ? m.files : []).filter(x => typeof x === 'string' && /^(?:(?:bin|src|skill)\/[\w.-]+|package\.json|LICENSE)$/.test(x)).map(x => ['app', x])
+  for (const place of ['state', 'notes']) {
+    const folder = path.join(home(), place)
+    if (fs.existsSync(folder)) for (const x of fs.readdirSync(folder)) if (FILES[place].test(x)) list.push([place, x])
+  }
+  return list
+}
+const emptyFolders = (top, parts) => { for (const x of [...parts.map(p => path.join(top, p)), top]) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ } }
+
+/** An unused name next to the skill for a version that the user changed. */
+function keep(file) {
+  for (let n = 1; ; n++) {
+    const to = path.join(path.dirname(file), `SKILL-changed-by-you${n > 1 ? '-' + n : ''}.md`)
+    if (!fs.lstatSync(to, { throwIfNoEntry: false })) { fs.renameSync(file, to); return to }
+  }
 }
 
 const count = (text, part) => text.split(part).length - 1
@@ -70,24 +90,36 @@ export function without(data, added) {
 }
 
 export function install() {
-  const all = places(), use = all.filter(p => p.there), old = readManifest(), problems = []
+  const all = places(), use = all.filter(p => p.there), old = readManifest(), problems = [], notes = []
   if (!use.length) return ['FAILED', 'Neither Codex nor Antigravity was found on this computer. Install one of them first. Nothing was changed.']
   // Look first. Nothing is written before every place is clear.
-  if (fs.existsSync(home()) && !old && fs.readdirSync(home()).some(x => !['state', 'notes', 'config.json'].includes(x))) problems.push(`${home()} exists, and nextshift did not make it.`)
   if (path.resolve(SOURCE) === path.resolve(appFolder())) problems.push('This is the installed copy. Run "install" from the downloaded folder.')
+  for (const x of ['', 'app', 'app.next', 'app.last', 'state', 'notes', 'config.json', 'manifest.json']) { const l = link(path.join(home(), x)); if (l) problems.push(`${l} is a link to another place.`) }
+  if (!problems.length && !old && fs.existsSync(home())) {
+    // A handover from the downloaded folder makes only these two. Settings of an unknown origin could turn the preview off.
+    const strange = fs.readdirSync(home()).flatMap(x => (FILES[x] ? fs.readdirSync(path.join(home(), x)).filter(y => !FILES[x].test(y)).map(y => path.join(x, y)) : [x]))
+    if (strange.length) problems.push(`${home()} holds something that nextshift did not make: ${strange.slice(0, 3).join(', ')}`)
+  }
   const plan = []
   for (const p of use) {
-    for (const x of [path.join(p.skill, 'SKILL.md'), p.rules]) { const l = link(x); if (l) problems.push(`${l} is a link to another place.`) }
-    const file = path.join(p.skill, 'SKILL.md'), now = read(file)
-    if (fs.existsSync(p.skill) && !now?.includes(OURS)) problems.push(`${p.skill} exists, and nextshift did not make it.`)
-    const data = read(p.rules), clear = data && without(data, old?.rules?.[p.ai]?.added)
-    if (data && !clear) problems.push(`${p.rules} has the marks of nextshift more than once. Take them out by hand.`)
-    plan.push({ ...p, file, before: now, data, clear: clear ?? Buffer.alloc(0), existed: old?.rules?.[p.ai]?.existed ?? !!data })
+    const file = path.join(p.skill, 'SKILL.md'), was = old?.rules?.[p.ai], bad = [file, p.rules].map(link).filter(Boolean)
+    if (bad.length) { problems.push(...bad.map(l => `${l} is a link to another place.`)); continue }
+    const now = read(file)
+    if (fs.existsSync(p.skill) && !(old?.skills?.[p.ai] || now?.includes(OURS))) problems.push(`${p.skill} exists, and nextshift did not make it.`)
+    const data = read(p.rules), marked = data && (data.includes(START) || data.includes(END))
+    const clear = data && (marked && !was ? null : without(data, was?.added))
+    if (data && !clear) problems.push(`${p.rules} already has marks of nextshift that this copy did not make, or has them more than once. Take them out by hand.`)
+    plan.push({ ...p, file, before: now, changed: !!now && hash(now) !== old?.skills?.[p.ai], data, clear: clear ?? Buffer.alloc(0), existed: was?.file === p.rules ? was.existed : !!data })
+    // Codex reads another file now than at the last install.
+    if (was && was.file !== p.rules && ruleFile(was.file) && !link(was.file)) {
+      const before = read(was.file), rest = before && without(before, was.added)
+      if (before && !rest) problems.push(`${was.file}: the marks of nextshift are not clear. Take that part out by hand.`)
+      else if (before && rest !== before) plan.at(-1).move = { file: was.file, before, rest }
+    }
   }
-  if (link(home())) problems.push(`${home()} is a link to another place.`)
   if (problems.length) return ['FAILED', [...new Set(problems), 'Nothing was changed.'].join('\n')]
 
-  const undo = [], manifest = { made: 'nextshift', rules: {}, skills: {}, folders: old?.folders ?? [] }
+  const undo = [], manifest = { made: 'nextshift', files: [], rules: { ...old?.rules }, skills: { ...old?.skills }, folders: old?.folders ?? [] }
   const folder = place => {
     const missing = []
     for (let x = place; !fs.existsSync(x); x = path.dirname(x)) missing.unshift(x)
@@ -98,70 +130,94 @@ export function install() {
     // Not by a new file in its place: that would change who may read it.
     fs.writeFileSync(file, text)
   }
+  const next = appFolder() + '.next', last = appFolder() + '.last'
   try {
-    const next = appFolder() + '.next', last = appFolder() + '.last'
-    if (!fs.existsSync(home())) { fs.mkdirSync(home(), { recursive: true, mode: 0o700 }); undo.push(() => fs.rmSync(home(), { recursive: true, force: true })) }
-    fs.rmSync(next, { recursive: true, force: true })
-    fs.rmSync(last, { recursive: true, force: true })
+    if (!fs.existsSync(home())) { fs.mkdirSync(home(), { recursive: true, mode: 0o700 }); undo.push(() => fs.rmdirSync(home())) }
+    // Left over from an install that was broken off.
+    for (const x of [next, last]) if (fs.existsSync(x)) fs.renameSync(x, `${x}-${Date.now()}`)
     undo.push(() => fs.rmSync(next, { recursive: true, force: true }))
     for (const x of PARTS) fs.cpSync(path.join(SOURCE, x), path.join(next, x), { recursive: true })
+    manifest.files = PARTS.flatMap(x => (fs.statSync(path.join(next, x)).isDirectory() ? fs.readdirSync(path.join(next, x)).map(y => x + '/' + y) : [x]))
     if (fs.existsSync(appFolder())) { fs.renameSync(appFolder(), last); undo.push(() => fs.renameSync(last, appFolder())) }
     undo.push(() => fs.rmSync(appFolder(), { recursive: true, force: true }))
     fs.renameSync(next, appFolder())
     for (const p of plan) {
       folder(p.skill)
-      put(p.file, skillText(), p.before)
+      if (p.changed) {
+        const kept = keep(p.file)
+        undo.push(() => fs.renameSync(kept, p.file))
+        notes.push(`You changed ${p.file}. Your version is kept as ${kept}.`)
+      }
+      put(p.file, skillText(), p.changed ? null : p.before)
       manifest.skills[p.ai] = hash(skillText())
       folder(path.dirname(p.rules))
       const crlf = p.clear.includes('\r\n'), line = crlf ? '\r\n' : '\n', at = p.clear.length
       const gap = !at ? '' : p.clear.at(-1) === 10 ? line : line + line
       const added = Buffer.from((gap + block().replaceAll('\n', line)))
       put(p.rules, Buffer.concat([p.clear, added]), p.data)
-      manifest.rules[p.ai] = { added: added.toString('base64'), existed: p.existed }
+      if (p.move) put(p.move.file, p.move.rest, p.move.before)
+      manifest.rules[p.ai] = { file: p.rules, added: added.toString('base64'), existed: p.existed }
     }
     const before = read(manifestFile())
     undo.push(() => (before ? fs.writeFileSync(manifestFile(), before) : fs.rmSync(manifestFile(), { force: true })))
     writeFile(manifestFile(), JSON.stringify(manifest, null, 2))
-    fs.rmSync(last, { recursive: true, force: true })
   } catch (e) {
     const left = []
     for (const back of undo.reverse()) try { back() } catch (x) { left.push(x.path ?? x.message) }
     return ['FAILED', `Something could not be written (${e.code ?? e.name}): ${e.path ?? ''}\n${left.length ? 'These places could not be put back: ' + left.join(', ') : 'Everything is as it was before.'}`]
   }
-  return ['INSTALLED', `nextshift is ready for ${use.map(p => p.ai).join(' and ')}.\nOpen a new chat there and say: take over (or 接手)\nCheck it:    node "${app()}" doctor\nTake it out: node "${app()}" uninstall`]
+  // The new version is complete. The old one goes now, and what the user put there stays.
+  if (fs.existsSync(last)) {
+    for (const [place, x] of ourFiles(old)) if (place === 'app') try { fs.rmSync(path.join(last, x), { force: true }) } catch { /* named below */ }
+    emptyFolders(last, ['bin', 'src', 'skill'])
+    if (fs.existsSync(last)) notes.push(`Something in the folder of the old version is not from nextshift, or is still in use. It is in ${last}`)
+  }
+  const node = command(app())
+  return ['INSTALLED', [...notes, `nextshift is ready for ${use.map(p => p.ai).join(' and ')}.\nOpen a new chat there and say: take over (or 接手)\nCheck it:    ${node} doctor\nTake it out: ${node} uninstall`].join('\n')]
 }
 
+/** A place for standing instructions that nextshift can have written to. Only the part between our marks is touched there. */
+const ruleFile = file => typeof file === 'string' && path.isAbsolute(file) && ['AGENTS.md', 'AGENTS.override.md', 'GEMINI.md'].includes(path.basename(file))
+
 export function uninstall() {
-  const m = readManifest(), notes = []
+  const m = readManifest(), notes = [], hand = []
   if (!m) return ['FAILED', `nextshift is not installed here, or ${manifestFile()} is damaged. Nothing was changed.`]
-  if (link(home())) return ['FAILED', `${home()} is a link to another place. Nothing was changed.`]
-  // Only fixed places. The manifest says what was added there, never where to delete.
-  for (const p of places().flatMap(p => (p.ai === 'Codex' ? [p, { ...p, rules: path.join(path.dirname(p.rules), 'AGENTS.md') }, { ...p, rules: path.join(path.dirname(p.rules), 'AGENTS.override.md') }] : [p]))) {
-    if (!link(p.rules)) {
-      const data = read(p.rules)
+  for (const x of ['', 'app', 'state', 'notes']) { const l = link(path.join(home(), x)); if (l) return ['FAILED', `${l} is a link to another place. Nothing was changed.`] }
+  const all = places().filter(p => m.rules?.[p.ai] || m.skills?.[p.ai])
+  for (const p of all) {
+    // The place at the time of the install: CODEX_HOME can be another one now.
+    const was = m.rules?.[p.ai], rules = was?.file, l = ruleFile(rules) && link(rules)
+    if (!ruleFile(rules)) hand.push(`${p.ai}: it is not known where the part of nextshift is.`)
+    else if (l) hand.push(`${l} is a link now. Take the part of nextshift out of ${rules} by hand.`)
+    else {
+      const data = read(rules)
       if (data?.includes(START) || data?.includes(END)) {
-        const rest = without(data, m.rules?.[p.ai]?.added)
-        if (!rest) notes.push(`${p.rules}: the marks of nextshift are not clear. Take that part out by hand.`)
-        else if (!rest.length && m.rules?.[p.ai]?.existed === false) fs.rmSync(p.rules)
-        else fs.writeFileSync(p.rules, rest)
-      }
-    } else if (read(p.rules)?.includes(START)) notes.push(`${p.rules} is a link now. Take the part of nextshift out by hand.`)
-    const file = path.join(p.skill, 'SKILL.md'), now = link(file) ? null : read(file)
-    if (now && (now.includes(OURS) || m.skills?.[p.ai])) {
-      if (hash(now) === m.skills?.[p.ai]) fs.rmSync(file)
-      else {
-        const kept = path.join(p.skill, 'SKILL-changed-by-you.md')
-        fs.renameSync(file, kept)
-        notes.push(`You changed ${file}. It is kept as ${kept}.`)
+        const rest = without(data, was.added)
+        if (!rest) hand.push(`${rules}: the marks of nextshift are not clear. Take that part out by hand.`)
+        else if (!rest.length && was.existed === false) fs.rmSync(rules)
+        else fs.writeFileSync(rules, rest)
       }
     }
+    const file = path.join(p.skill, 'SKILL.md')
+    if (link(file)) { if (fs.existsSync(file)) hand.push(`${link(file)} is a link now. Look at ${file} yourself.`); continue }
+    const now = read(file)
+    if (now && m.skills?.[p.ai]) {
+      if (hash(now) === m.skills[p.ai]) fs.rmSync(file)
+      else notes.push(`You changed ${file}. It is kept as ${keep(file)}.`)
+    }
   }
-  const mine = new Set(places().flatMap(p => [p.skill, p.rules].flatMap(x => { const up = []; for (let y = x; y !== path.dirname(y); y = path.dirname(y)) up.push(y); return up })))
-  const folders = [...new Set([...places().map(p => p.skill), ...(Array.isArray(m.folders) ? m.folders.filter(x => mine.has(x) && x !== os.homedir()) : [])])]
-  // Only empty folders, the deepest first.
+  // Only empty folders that nextshift made, the deepest first.
+  const mine = new Set(all.flatMap(p => [p.skill, m.rules?.[p.ai]?.file].filter(Boolean).flatMap(x => { const up = []; for (let y = path.dirname(x); y !== path.dirname(y); y = path.dirname(y)) up.push(y); return [...up, p.skill] })))
+  const folders = (Array.isArray(m.folders) ? m.folders : []).filter(x => mine.has(x) && x !== os.homedir())
   for (const x of folders.sort((a, b) => b.length - a.length)) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ }
-  if (notes.some(n => n.includes('by hand'))) return ['PROBLEMS', [...notes, `Then run this again. ${home()} stays until then.`].join('\n')]
-  fs.rmSync(home(), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  if (hand.length) return ['PROBLEMS', [...notes, ...hand, `Then run this again. The program in ${home()} stays until then.`].join('\n')]
+  try {
+    for (const [place, x] of ourFiles(m)) fs.rmSync(path.join(home(), place, x), { force: true, maxRetries: 5, retryDelay: 200 })
+    fs.rmSync(path.join(home(), 'config.json'), { force: true })
+    fs.rmSync(manifestFile(), { force: true })
+  } catch (e) { return ['PROBLEMS', [...notes, `A file is still in use (${e.code}): ${e.path ?? ''}. Close it and run this again.`].join('\n')] }
+  emptyFolders(home(), ['app/bin', 'app/src', 'app/skill', 'app', 'state', 'notes'])
+  if (fs.existsSync(home())) notes.push(`${home()} stays, because it holds files that nextshift did not make.`)
   return ['REMOVED', [...notes, 'nextshift is out, with its notes and settings. What Codex or Antigravity already read stays in their own chat history.'].join('\n')]
 }
 
@@ -178,9 +234,9 @@ export function doctor() {
   check(use.length, `found: ${use.map(p => p.ai).join(', ')}`, 'neither Codex nor Antigravity was found')
   for (const p of use) {
     check(read(path.join(p.skill, 'SKILL.md'))?.includes(app()), `${p.ai}: the skill is there`, `${p.ai}: the skill is missing: run install`)
-    check(read(p.rules)?.includes(START), `${p.ai}: the words are known`, `${p.ai}: the part in ${p.rules} is missing: run install`)
+    check(read(p.rules)?.includes(START), `${p.ai}: the words are known, in ${p.rules}`, `${p.ai}: the part in ${p.rules} is missing: run install`)
     const name = p.ai === 'Codex' ? 'codex' : 'agy'
-    lines.push(findProgram(name) ? `ok  ${p.ai}: a new window can be opened` : `--  ${p.ai}: the command "${name}" was not found. nextshift works only in a chat that is already in the project`)
+    lines.push(findProgram(name) ? `ok  ${p.ai}: the command "${name}" was found, for a new window` : `--  ${p.ai}: the command "${name}" was not found. nextshift works only in a chat that is already in the project`)
   }
   lines.push(`--  preview before sharing: ${previewIsOn() ? 'on' : 'OFF'}`)
   return [bad ? 'PROBLEMS' : 'OK', lines.join('\n')]

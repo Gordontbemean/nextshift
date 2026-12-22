@@ -36,23 +36,38 @@ You would rather not run a script from the internet? Download the repository, lo
 
 Open a new chat in Codex or Antigravity after the install.
 
-**What the install changes:** it copies the program to `~/.nextshift`, adds a skill named `nextshift` for each AI that you have, and adds three lines between two marks to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, so that the AI knows the words. It does not touch the settings for trust, sandbox or approval.
+**What the install changes:** it copies the program to `~/.nextshift`, adds a skill named `nextshift` for each AI that you have, and adds a block of three lines, with its marks, to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, so that the AI knows the words. The skill is in `~/.agents/skills` for Codex and in `~/.gemini/config/skills` for Antigravity. If you use `CODEX_HOME` or an `AGENTS.override.md`, the block goes there, because Codex reads that one. It does not touch the settings for trust, sandbox or approval.
 
-**Check it:** `node ~/.nextshift/app/bin/nextshift.js doctor`
+**Check it** (this line works in PowerShell and in sh; in sh write `/` for `\`):
 
-**Take it out:** `node ~/.nextshift/app/bin/nextshift.js uninstall`. This removes the program, the notes, the skill and exactly those lines. What Codex or Antigravity already read stays in their own chat history.
+```powershell
+node "$HOME\.nextshift\app\bin\nextshift.js" doctor
+```
+
+**Take it out:**
+
+```powershell
+node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
+```
+
+This removes the program, the notes, the skill and exactly that block. Files that you made or changed there stay, and it tells you where they are. What Codex or Antigravity already read stays in their own chat history.
 
 ## What it can and cannot do
 
 - **It cannot stop the other AI from committing.** "Ask before commit, push and delete" is an instruction to the AI. A real barrier is only what you set in Codex or Antigravity yourself.
 - **The mask does not find every secret.** Read the text before you press Share.
+- **An extension of your browser can read the page**, if you allowed it to read web pages.
 - **It does not guard the Claude folder.** If the settings of the other AI allow it to read all your files, it can also read `~/.claude`. The skill tells it not to.
 - **It needs the saved chats.** If `~/.claude` is gone, or Claude Code has already deleted an old chat, there is nothing to take over.
-- **Older answers of Claude are left out** (more than about 30,000 characters), so that the notes do not use up the quota of the next AI. Your own messages all come along. When they are very long, the older ones are in a second file that the AI reads too.
+- **Older answers of Claude are left out** (after 30,000 characters together), and of a long answer only the last 3,000 characters come along, so that the notes do not use up the quota of the next AI. Your own messages all come along. When they are very long, the older ones are in a second file that the AI reads too.
 - **There is no way back to Claude yet.** You can of course open Claude Code again and tell it to look at the changes.
 - Claude Code can change the form of its chats at any time. What nextshift cannot assign with certainty is marked "not sure" in the text.
 
-Turn the preview off, if you know what you do: `node ~/.nextshift/app/bin/nextshift.js config preview off`. Then your chat goes to the other AI without a question.
+Turn the preview off, if you know what you do. Then your chat goes to the other AI without a question. (`on` turns it on again.)
+
+```powershell
+node "$HOME\.nextshift\app\bin\nextshift.js" config preview off
+```
 
 ## Other tools
 
@@ -72,6 +87,6 @@ nextshift sends nothing anywhere. It has no telemetry and no account. After your
 
 ## Development
 
-`node --test` runs the tests. They use made-up chats in temporary folders.
+`node --test` runs the tests. They use made-up chats in temporary folders. On Windows a window opens for a moment.
 
 [MIT license](LICENSE). Not made or supported by Anthropic, OpenAI or Google.

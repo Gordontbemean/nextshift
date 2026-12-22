@@ -26,6 +26,8 @@ const send = async (what, body) => {
   $('share').disabled = $('cancel').disabled = true
   try {
     const r = await fetch('/' + what, { method: 'POST', headers: { 'content-type': 'application/json', 'x-nextshift': secret }, body: JSON.stringify(body) })
+    if (r.status === 413) { $('share').disabled = $('cancel').disabled = false; return alert('The text is too long. Delete some of it. Nothing was shared. 内容太长，请删掉一些。') }
+    if (r.status === 500) return end('The notes could not be saved. Nothing was shared. Is the disk full? 交接内容存不下来，没有发出任何内容。')
     if (!r.ok) throw 0
     end(what === 'share' ? 'Shared. You can close this page and go back to the chat. 已交给它，可以关掉这个页面，回到对话。' : 'Cancelled. Nothing was shared. 已取消，没有发出任何内容。')
   } catch { end('This page is no longer valid. Nothing was shared from here. Start again in the chat. 页面已失效，请回到对话重新开始。') }
@@ -45,9 +47,10 @@ fetch('/data', { headers: { 'x-nextshift': secret } }).then(r => r.ok ? r.json()
 
 /**
  * Serves the page until the user decides. Returns { url, decision }.
- * decision: { answer: 'share', notes, older }, { answer: 'cancel' } or { answer: 'expired' }.
+ * decision: { answer: 'share', notes, older }, { answer: 'cancel' }, { answer: 'expired' } or { answer: 'error', error }.
+ * `save` gets the texts before the page says that they are shared.
  */
-export async function preview(data, { timeout = 30 * 60_000, onSeen = () => {} } = {}) {
+export async function preview(data, { timeout = 30 * 60_000, onSeen = () => {}, save = () => {} } = {}) {
   const secret = crypto.randomBytes(24).toString('base64url')
   let decide, address, decided = false
   const decision = new Promise(resolve => { decide = resolve })
@@ -70,16 +73,19 @@ export async function preview(data, { timeout = 30 * 60_000, onSeen = () => {} }
     if (q.headers.origin !== 'http://' + address || q.headers['content-type'] !== 'application/json') return reply(403, 'text/plain', 'no')
     let size = 0
     const parts = []
-    q.on('data', part => { size += part.length; if (size > LIMIT) q.destroy(); else parts.push(part) })
+    q.on('data', part => { size += part.length; if (size > LIMIT) parts.length = 0; else parts.push(part) })
     q.on('end', () => {
+      if (size > LIMIT) return reply(413, 'text/plain', 'no')
       let body
       try { body = JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { return reply(400, 'text/plain', 'no') }
       const fine = x => x === null || typeof x === 'string'
       if (what === 'share' && !(fine(body?.notes) && fine(body?.older))) return reply(400, 'text/plain', 'no')
       if (decided) return reply(409, 'text/plain', 'no')
       decided = true
-      a.once('finish', () => setTimeout(finish, 200, what === 'share' ? { answer: 'share', notes: body.notes ?? data.notes, older: body.older ?? data.older } : { answer: 'cancel' }))
-      reply(200, 'text/plain', 'ok')
+      let result = what === 'share' ? { answer: 'share', notes: body.notes ?? data.notes, older: body.older ?? data.older } : { answer: 'cancel' }
+      if (what === 'share') try { save(result) } catch (error) { result = { answer: 'error', error } }
+      reply(result.answer === 'error' ? 500 : 200, 'text/plain', 'ok')
+      setTimeout(finish, 500, result)
     })
   })
   const finish = result => { clearTimeout(late); server.close(); server.closeAllConnections(); decide(result) }
