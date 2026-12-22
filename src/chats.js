@@ -7,7 +7,8 @@ import { tell, Told } from './store.js'
 const windows = process.platform === 'win32'
 const MARKS = ['CLAUDE.md', 'AGENTS.md', 'PLAN.md', 'PROGRESS.md', 'pyproject.toml', 'package.json']
 const PROGRAMS = ['task-notification', 'peer', 'peer-send-message'] // known marks of messages that nobody typed
-const EXTRAS = /<(command-[a-z]+|local-command-[a-z]+)>[\s\S]*?<\/\1>|\[Request interrupted by user[^\]]*\]/g
+// What the user typed after a command, like "/plan do not edit", is no extra.
+const EXTRAS = /<(command-(?!args)[a-z]+|local-command-[a-z]+)>[\s\S]*?<\/\1>|<command-args>\s*<\/command-args>|\[Request interrupted by user[^\]]*\]/g
 
 export const claudeFolder = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 
@@ -48,7 +49,23 @@ export function projectOf(place) {
     if (fs.existsSync(path.join(here, '.git'))) break
     if (path.dirname(here) === here) return path.resolve(place)
   }
-  return up.find(x => MARKS.some(m => fs.existsSync(path.join(x, m)))) ?? up.at(-1)
+  return up.find(x => has(x, MARKS)) ?? up.at(-1)
+}
+
+const has = (folder, marks) => marks.some(m => fs.existsSync(path.join(folder, m)))
+/** Is a folder in a Git project? A Git folder around everything, like the home folder, is none. */
+function inGit(folder) {
+  for (let here = path.resolve(folder); ; here = path.dirname(here)) {
+    if (has(here, ['.git'])) return !isGeneral(here)
+    if (path.dirname(here) === here) return false
+  }
+}
+/** Is this folder a part of the project around it, or does another project begin on the way up? */
+function belongs(folder, project) {
+  // The parts of one Git project can have marks of their own. Without Git, a folder with a mark is a project itself.
+  const marks = inGit(project) ? ['.git'] : ['.git', ...MARKS]
+  for (let here = behind(folder); plain(here) !== plain(project) && path.dirname(here) !== here; here = path.dirname(here)) if (has(here, marks)) return false
+  return true
 }
 
 const object = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {})
@@ -91,11 +108,11 @@ function* entries(file) {
   }
 }
 
-/** One chat. said: [who, text] in order, steps: [tool, what, has a result]. */
+/** One chat. said: [who, text] in order, steps: [tool, what, has a result], elsewhere: other projects in which the user wrote in it. */
 export function readChat(file) {
   const c = { file, folder: null, asked: '', typed: '', saved: '', worked: '', broken: 0, said: [], summary: '', tasks: null, steps: [] }
   let first = null, start = null, worked = null, lastFolder = null
-  const questions = new Set(), results = new Set(), steps = []
+  const questions = new Set(), results = new Set(), steps = [], places = new Set()
   for (const r of entries(file)) {
     if (!r || typeof r !== 'object' || Array.isArray(r)) { c.broken++; continue }
     if (r.isSidechain) continue
@@ -140,6 +157,7 @@ export function readChat(file) {
     if (human || answered) first ??= r.cwd ?? null
     said = said.filter(x => x[1].trim())
     if (said.length) {
+      if (r.cwd) places.add(r.cwd)
       if (human || answered || !c.typed) lastFolder = r.cwd ?? lastFolder
       if (when > c.asked) c.asked = when
       c.said.push(...said)
@@ -160,6 +178,7 @@ export function readChat(file) {
     const whole = projectOf(c.folder)
     if (!isGeneral(whole)) c.folder = whole
   }
+  c.elsewhere = [...new Set([...places].filter(x => c.folder && !isGeneral(x) && !isInside(x, c.folder)).map(projectOf))]
   const top = c.folder
   c.steps = steps.slice(-25).map(([id, name, target]) => [name, inner(target, top), results.has(id)])
   return c
@@ -195,6 +214,7 @@ export function chatFiles(root = claudeFolder()) {
 
 /**
  * The chat in which a person wrote last: of the project with this name or path, else of the project around `cwd`, else of all.
+ * guessed: nobody named the project, and the folder does not tell it for certain.
  * Throws an Error with a reason. It names no other project, because the AI can read it before the user agreed.
  */
 export function findChat({ cwd = process.cwd(), project = null, root = claudeFolder() } = {}) {
@@ -211,15 +231,18 @@ export function findChat({ cwd = process.cwd(), project = null, root = claudeFol
   const all = [...best.values()]
   if (!all.length) throw new Told(tell()('No chat with Claude Code is saved on this computer.', '这台电脑上没有保存的 Claude Code 聊天。'))
   if (project) {
-    const isPath = /[\\/]/.test(project)
+    // A path counts from the folder of the user: this can run in a second process that is somewhere else.
+    const isPath = /[\\/]/.test(project), full = isPath && plain(path.resolve(cwd, project.trim().replace(/^~(?=[\\/])/, () => os.homedir())))
     // Only the full name: a part of it could open the wrong project.
     const name = project.trim().toLowerCase()
-    const fits = all.filter(c => (isPath ? plain(c.folder) === plain(project) : path.basename(c.folder).toLowerCase() === name))
+    const fits = all.filter(c => (isPath ? plain(c.folder) === full : path.basename(c.folder).toLowerCase() === name))
     if (fits.length === 1) return fits[0]
     if (fits.length) throw new Told(tell()('More than one project has this name. Give the full path of the folder.', '有不止一个项目叫这个名字，请写出文件夹的完整路径。'))
     throw new Told(tell()('No chat with Claude Code is saved for this project. Give the full name of its folder, or the whole path.', '这个项目没有保存的 Claude Code 聊天。请写文件夹的全名或完整路径。'))
   }
   // The smallest project around the current folder.
   const here = all.filter(c => !isGeneral(c.folder) && isInside(cwd, c.folder)).sort((a, b) => plain(b.folder).length - plain(a.folder).length)
-  return here[0] ?? newest(all)
+  if (here.length) return { ...here[0], guessed: !belongs(cwd, here[0].folder) }
+  const last = newest(all)
+  return { ...last, guessed: plain(last.folder) !== plain(cwd) }
 }

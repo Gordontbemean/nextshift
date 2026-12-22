@@ -94,6 +94,10 @@ const setConfig = change => writeFile(configFile(), JSON.stringify({ ...config()
 /** Only a clear `false` turns the preview off. A broken file means: ask. */
 export const previewIsOn = () => config().preview !== false
 export const setPreview = on => setConfig({ preview: on })
+/** Chats of which the user changed the text on the page. A change counts only once, so such a chat is never shared without a new look. */
+const changed = () => { const all = config().changed; return Array.isArray(all) ? all : [] }
+export const wasChanged = chat => changed().includes(path.basename(chat))
+export const keepChanged = chat => { if (!wasChanged(chat)) setConfig({ changed: [...changed(), path.basename(chat)] }) }
 /** The version that the user installed: 'en' or 'zh'. It counts for every text that a person reads. What only the AI reads is always English. */
 export const LANGUAGES = ['en', 'zh']
 export const language = () => (config().language === 'zh' ? 'zh' : 'en')

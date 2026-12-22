@@ -59,6 +59,10 @@ test('duplicate names require a path and errors name no candidates', () => {
   log('b', b, 2, user('hidden'))
   assert.throws(() => findChat({ cwd: a, project: 'same' }), e => !/private|hidden/.test(e.message))
   assert.equal(findChat({ cwd: b, project: a }).folder, a)
+  // Named, or around the current folder: known. Only the newest of all is a guess, but not if it is the chat of exactly this folder.
+  assert.deepEqual([findChat({ cwd: b, project: a }).guessed, findChat({ cwd: a }).guessed, findChat({ cwd: dir('else') }).guessed], [undefined, false, true])
+  log('c', home, 3, user('hidden'))
+  assert.deepEqual([findChat({ cwd: home }).guessed, findChat({ cwd: dir('else') }).guessed], [false, true])
 })
 // Another version of Claude Code can save the messages in another form. Its newest chat then still counts, and the notes warn.
 test('an unclear message does not make its chat newer, but a chat with only unclear ones counts by them', () => {
@@ -68,6 +72,47 @@ test('an unclear message does not make its chat newer, but a chat with only uncl
   assert.equal(findChat({ cwd }).file, real)
   const unknown = log('b', dir('other'), 9, user('maybe', {}))
   assert.equal(findChat({ cwd }).file, unknown)
+})
+test('a chat of a folder around the current one is a guess when another project begins in between', () => {
+  const guess = (...at) => findChat({ cwd: dir(...at) }).guessed
+  log('w', dir('work'), 1, user('x'))
+  dir('work', 'public', '.git')
+  dir('work', 'app')
+  fs.writeFileSync(join(home, 'work', 'app', 'package.json'), '{}')
+  assert.deepEqual([guess('work'), guess('work', 'notes'), guess('work', 'public', 'src'), guess('work', 'app', 'src')], [false, false, true, true])
+  // One Git project with parts, and one that lies in it.
+  log('m', dir('mono'), 2, user('x'))
+  dir('mono', '.git')
+  dir('mono', 'part', 'src')
+  fs.writeFileSync(join(home, 'mono', 'part', 'package.json'), '{}')
+  dir('mono', 'module', 'src')
+  fs.writeFileSync(join(home, 'mono', 'module', '.git'), 'gitdir: elsewhere')
+  assert.deepEqual([guess('mono', 'part', 'src'), guess('mono', 'module', 'src')], [false, true])
+  // A mark on the folder around does not make the marked folder in it a part, as long as there is no Git project around both.
+  fs.writeFileSync(join(home, 'work', 'CLAUDE.md'), 'rules for all')
+  dir('.git') // the home folder in Git is no project
+  assert.deepEqual([guess('work', 'notes'), guess('work', 'app', 'src')], [false, true])
+})
+test('a path of a project counts from the folder of the user, also with ~', () => {
+  log('a', dir('public'), 1, user('x'))
+  const b = log('b', dir('work', 'public'), 2, user('y'))
+  const cwd = dir('work'), old = process.cwd()
+  process.chdir(home) // the second process starts here
+  try { for (const project of ['./public', '~/work/public', '../work/public', ' ./public ']) assert.equal(findChat({ cwd, project }).file, b, project) } finally { process.chdir(old) }
+})
+test('words from another project in the same chat are named', () => {
+  dir('one', '.git')
+  dir('two', '.git')
+  const at = (cwd, content) => ({ ...user(content), cwd })
+  const c = readChat(log('m', dir('one', 'src'), 1, user('first'), at(dir('two', 'lib'), 'second')))
+  assert.deepEqual([c.folder, c.elsewhere], [dir('two'), [dir('one')]])
+  assert.deepEqual(readChat(log('n', home, 1, user('hello'), at(dir('two'), 'go'), at(dir('two', 'lib'), 'on'))).elsewhere, [])
+})
+test('what the user typed after a command is not lost', () => {
+  const typed = '<command-message>plan</command-message>\n<command-name>/plan</command-name>\n<command-args>Do not edit files</command-args>'
+  const c = readChat(log('c', dir('repo'), 1, user('go'), { ...user(typed), origin: undefined }, { ...user('<command-name>/clear</command-name>\n<command-args></command-args>'), origin: undefined }))
+  assert.deepEqual(c.said.slice(-1), [['NOT SURE', typed]])
+  assert.equal(c.said.length, 2)
 })
 test('compare instants even across different time zone offsets', () => {
   const cwd = dir('one')

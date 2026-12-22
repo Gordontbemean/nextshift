@@ -1,12 +1,11 @@
 import fs from 'node:fs'
 import readline from 'node:readline/promises'
-import { fileURLToPath } from 'node:url'
-import { command, describe, handOver, openAgain, startWorker, takeNotes, waitFor } from './handover.js'
+import { APP, command, describe, handOver, openAgain, startWorker, takeNotes, waitFor } from './handover.js'
 import { doctor, install, uninstall } from './install.js'
 import { AIS } from './notes.js'
+import { MEANING } from './preview.js'
 import { LANGUAGES, language, newId, previewIsOn, reason, saveState, setLanguage, setPreview, tell, Told } from './store.js'
 
-const APP = fileURLToPath(new URL('../bin/nextshift.js', import.meta.url)).replaceAll('\\', '/')
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const HELP = () => tell()(`nextshift ${VERSION}: when Claude Code stops, Codex or Antigravity goes on with your last task.
 
@@ -17,7 +16,7 @@ For you, in a terminal: ${command(APP)} COMMAND
   install                 add the words to Codex and Antigravity
   uninstall               take everything out again
   doctor                  check the setup
-  config preview on|off   ask before anything is shared, or not
+  config preview on|off   show you the text before it is shared, or not
   config language en|zh   the language of the page and the messages
 
 For the AI:
@@ -96,15 +95,17 @@ async function config(args) {
   if (args[1] === 'on') setPreview(true)
   if (args[1] === 'off') {
     // An AI must not turn this off for the user.
-    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Usage(t('Only you can turn the preview off, in a terminal window of your own.', '只有你本人能关掉预览，而且要在你自己的终端窗口里。'))
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Usage(t('Only you can turn the preview off: tick the box on the page, or run this in a terminal window of your own.', '只有你本人能让页面不再弹出：在页面上勾选，或者在你自己的终端窗口里运行这个命令。'))
     const ask = readline.createInterface({ input: process.stdin, output: process.stdout })
-    const answer = await ask.question(t('Without the preview your chat goes to the other AI without a question. Type yes to turn it off: ', '关掉预览后，你的聊天会不经询问直接交给另一个 AI。确定要关，请输入 yes：'))
+    const answer = await ask.question(t(...MEANING) + t('\nType yes to turn the page off: ', '\n确定以后不再弹出，请输入 yes：'))
     ask.close()
     if (answer.trim().toLowerCase() !== 'yes') return show(['CANCELLED', t('Nothing was changed.', '没有改动任何东西。')])
     setPreview(false)
   }
   return show(['OK', t(`preview: ${previewIsOn() ? 'on' : 'off'}`, `预览：${previewIsOn() ? '开' : '关'}`)])
 }
+
+const inTerminal = () => !!(process.stdin.isTTY && process.stdout.isTTY)
 
 export async function main(args) {
   const [command, ...rest] = args
@@ -128,8 +129,8 @@ export async function main(args) {
       case 'wait': return say(describe(rest[0], await waitFor(rest[0]), APP))
       case 'notes': return say(['READY', takeNotes(rest[0])])
       case 'open': {
-        const s = await openAgain(rest[0])
-        return process.stdin.isTTY && process.stdout.isTTY ? show(forPerson(rest[0], s)) : say(describe(rest[0], s, APP))
+        const s = await openAgain(rest[0], { person: inTerminal() })
+        return inTerminal() ? show(forPerson(rest[0], s)) : say(describe(rest[0], s, APP))
       }
       case 'install': {
         const lang = rest[0] === '--language' ? rest[1] : undefined
@@ -145,6 +146,6 @@ export async function main(args) {
       default: throw new Usage(tell()('This command is not known. See: help', '没有这个命令。请看：help'))
     }
   } catch (e) {
-    return (['wait', 'notes', 'open'].includes(command) || rest.includes('--agent') ? say : show)(['FAILED', reason(e, tell()('Something went wrong', '出错了'))])
+    return (['wait', 'notes'].includes(command) || (command === 'open' && !inTerminal()) || rest.includes('--agent') ? say : show)(['FAILED', reason(e, tell()('Something went wrong', '出错了'))])
   }
 }

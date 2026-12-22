@@ -26,7 +26,13 @@ The other AI may ask for your permission to run the command `nextshift.js start`
 node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
 ```
 
-For Antigravity, write `agy` in place of `codex`. The page opens as before, and after your yes a new window goes on with the task.
+For Antigravity, write `agy` in place of `codex`. The page opens as before, unless you turned it off. After your yes, a new window goes on with the task.
+
+**You do not want to see the page each time?** Tick **Do not show this page again** on it before you press Share. From then on the text goes at once to the AI where you say `take over`, and you do not see it first. This counts for all projects, for Codex and for Antigravity. What looks like a password is still masked. What you deleted on the page was deleted only for that one takeover. So the page still opens in two cases: nextshift is not sure about the project (you named none and the folder does not tell it for certain, or you wrote in two projects in the same chat), or you changed the text of the same chat before. To get the page back, run this (`off` in place of `on` does the same as the box):
+
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" config preview on
+```
 
 If your chat is already in the right project, the work goes on right there. If not, a new window opens in the project. For this the command `codex` or `agy` must be on your computer; if it is not, nextshift tells you what to do by hand.
 
@@ -39,7 +45,7 @@ You need [Node.js](https://nodejs.org) 20 or newer, Claude Code, and Codex or An
 Open PowerShell and paste this line:
 
 ```powershell
-$env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
+$env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.ps1 | iex
 ```
 
 ### Mac
@@ -47,29 +53,29 @@ $env:NEXTSHIFT_LANGUAGE='en'; irm https://raw.githubusercontent.com/Gordontbemea
 Open Terminal and paste this line. It is also the line for Linux, where nobody has tried it yet:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | NEXTSHIFT_LANGUAGE=en sh
+curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.sh | NEXTSHIFT_LANGUAGE=en sh
 ```
 
-You would rather not run a script from the internet? Download the repository, look at it, and run `node bin/nextshift.js install --language en` in its folder. There are no dependencies.
+You would rather not run a script from the internet, or the line cannot download it? On the GitHub page press Code, then Download ZIP, unpack it, look at it, and run `node bin/nextshift.js install --language en` in its folder. There are no dependencies.
 
 ### After the install
 
 Open a new chat in Codex or Antigravity.
 
-The page, its buttons and the messages of nextshift are in English in this version. There is also a [Chinese version](README.zh-CN.md). It is the same program: to change it, run the install line of the other version, or `node "$HOME\.nextshift\app\bin\nextshift.js" config language zh`. The fixed rules for the next AI are in English in both. The AI is told to answer in the language that you used in the chat.
+The page, its buttons and the messages of nextshift are in English in this version. There is also a [Chinese version](README.zh-CN.md). It is the same program: to change it, run the install line of the other version, or `node "$HOME/.nextshift/app/bin/nextshift.js" config language zh`. The fixed rules for the next AI are in English in both. The AI is told to answer in the language that you used in the chat.
 
 **What the install changes:** it copies the program to `~/.nextshift`, adds a skill named `nextshift` for each AI that you have, and adds a block of three lines, with its marks, to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, so that the AI knows the words. The skill is in `~/.agents/skills` for Codex and in `~/.gemini/config/skills` for Antigravity. If you use `CODEX_HOME` or an `AGENTS.override.md`, the block goes there, because Codex reads that one. It does not touch the settings for trust, sandbox or approval.
 
-**Check it** (this line works in PowerShell and in sh; in sh write `/` for `\`):
+**Check it** (this line and the next one work in PowerShell and in a terminal on a Mac):
 
-```powershell
-node "$HOME\.nextshift\app\bin\nextshift.js" doctor
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" doctor
 ```
 
 **Take it out:**
 
-```powershell
-node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" uninstall
 ```
 
 This removes the program, the notes, the skill and exactly that block. Files that you put into the folders of the program or the skill, or changed there, stay, and it tells you where they are. The shared notes and the settings are always deleted, also if you changed them: copy them first if you want to keep them. What Codex or Antigravity already read stays in their own chat history.
@@ -86,12 +92,6 @@ This removes the program, the notes, the skill and exactly that block. Files tha
 - Claude Code can change the form of its chats at any time. What nextshift cannot assign with certainty is marked "not sure" in the text.
 
 What was tried and what was not is in [REVIEW.md](REVIEW.md).
-
-Turn the preview off, if you know what you do. Then your chat goes to the other AI without a question. (`on` turns it on again.)
-
-```powershell
-node "$HOME\.nextshift\app\bin\nextshift.js" config preview off
-```
 
 ## Other tools
 

@@ -29,7 +29,7 @@ function places() {
 }
 
 const block = () => `${START}\nIf the user says only "take over", "接手" or "nextshift" (also with a project name or an id), use the skill nextshift: read its SKILL.md and follow it. Otherwise ignore this part.\n${END}\n`
-const skillText = () => fs.readFileSync(path.join(SOURCE, 'skill', 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n').replaceAll('{{NODE}}', command(app()))
+const skillText = () => fs.readFileSync(path.join(SOURCE, 'skill', 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n').replaceAll('{{NODE}}', () => command(app()))
 
 /** Is a folder of this path a link (also a junction)? Then nextshift writes and deletes nothing there. */
 function link(file) {
@@ -81,7 +81,9 @@ export function without(data, added) {
   if (own.startsWith(START) && own.endsWith(END) && count(own, START) === 1 && count(own, END) === 1) {
     const at = data.indexOf(bytes)
     if (at >= 0 && data.indexOf(bytes, at + 1) < 0) {
-      const rest = Buffer.concat([data.subarray(0, at), data.subarray(at + bytes.length)])
+      const after = data.subarray(at + bytes.length)
+      // The user wrote something after our part: then the empty line before it stays, or two lines of the user become one.
+      const rest = Buffer.concat([data.subarray(0, at + (after.toString('latin1').trim() ? bytes.indexOf(START) : 0)), after])
       if (!rest.includes(START) && !rest.includes(END)) return rest
     }
   }
@@ -227,6 +229,7 @@ export function uninstall() {
   const mine = new Set(all.flatMap(p => [p.skill, m.rules?.[p.ai]?.file].filter(Boolean).flatMap(x => { const up = []; for (let y = path.dirname(x); y !== path.dirname(y); y = path.dirname(y)) up.push(y); return [...up, p.skill] })))
   const folders = (Array.isArray(m.folders) ? m.folders : []).filter(x => mine.has(x) && x !== os.homedir())
   for (const x of folders.sort((a, b) => b.length - a.length)) try { if (!link(x)) fs.rmdirSync(x) } catch { /* not empty, or gone */ }
+  for (const p of all) if (fs.existsSync(p.skill)) notes.push(t(`${p.skill} stays, because it holds something that nextshift did not make.`, `${p.skill} 留着，因为里面有不是 nextshift 创建的东西。`))
   if (hand.length) return ['PROBLEMS', [...notes, ...hand, t(`Then run this again. The program in ${home()} stays until then.`, `处理完后再运行一次。在那之前，${home()} 里的程序会留着。`)].join('\n')]
   // First the notes and the settings: a left over "preview off" must not count for a later install. Then the whole program goes to another name in one step: until that works, this command can run again.
   const gone = path.join(home(), 'app.removed-' + Date.now())
@@ -259,6 +262,6 @@ export function doctor() {
     const name = p.ai === 'Codex' ? 'codex' : 'agy'
     lines.push(findProgram(name) ? t('ok  ', '正常 ') + t(`${p.ai}: the command "${name}" was found, for a new window`, `${p.ai}：找到命令 ${name}，可以开新窗口`) : '--  ' + t(`${p.ai}: the command "${name}" was not found. nextshift works only in a chat that is already in the project`, `${p.ai}：没有找到命令 ${name}。只能在已经打开该项目的对话里接手`))
   }
-  lines.push('--  ' + t(`preview before sharing: ${previewIsOn() ? 'on' : 'OFF'}`, `交出去之前先给你看：${previewIsOn() ? '开' : '关'}`))
+  lines.push('--  ' + (previewIsOn() ? t('preview before sharing: on', '交出去之前先给你看：开') : t('preview before sharing: OFF. To turn it on: ', '交出去之前先给你看：关。要打开：') + command(app()) + ' config preview on'))
   return [bad ? 'PROBLEMS' : 'OK', lines.join('\n')]
 }

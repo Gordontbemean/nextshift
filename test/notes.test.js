@@ -63,6 +63,12 @@ test('mask familiar credentials without changing surrounding text or ordinary li
     ['', key, ' end'], ['', '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----', '\nend']
   ]) assert.deepEqual(mask(left + value + right), [left + '[masked by nextshift]' + right, 1])
   assert.deepEqual(mask('  max_token=4096\r\n不要提交  '), ['  max_token=4096\r\n不要提交  ', 0])
+  // What follows in Chinese without a space is a sentence of its own, and it can be a limit.
+  for (const [left, value, right] of [
+    ['password=', 'Abcd1234', '。不要提交。'], ['密码是', 'abc123', '！不要提交！'], ['password: ', 'Abcd1234', '（不要提交）'], ['password is ', 'Abcd1234', '，别上传'],
+    ['api key: ', 'abcdef012345', '。只读'], ['access key: ', 'abcdef012345', ''], ['密码：', '【abc123', '】'], ['password:', '（abc123', '）'],
+  ]) assert.deepEqual(mask(left + value + right), [left + '[masked by nextshift]' + right, 1])
+  for (const s of ['token: tokenizer。版本2', '密码：（不要写进日志）', '密码：【别上传】']) assert.deepEqual(mask(s), [s, 0])
 })
 test('a password equal to a word in the replacement is still a password', () => {
   assert.deepEqual(mask('password=nextshift'), ['password=[masked by nextshift]', 1])

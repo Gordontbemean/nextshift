@@ -126,10 +126,33 @@ test('user edits on either side and a changed skill survive removal', () => {
   const changed = read(skill) + '\ncustom text'
   put(skill, changed)
   expect(uninstall(), 'REMOVED')
-  assert.equal(read(codex), 'before\n' + original + 'after\n')
+  assert.equal(read(codex), 'before\n' + original + '\r\n\r\nafter\n') // never two lines of the user in one
   assert.equal(read(gemini), 'prefix\nsuffix')
   assert.ok(!fs.existsSync(skill))
   assert.ok(fs.readdirSync(dirname(skill)).some(n => read(join(dirname(skill), n)) === changed))
+})
+test('text that the user wrote after our part stays a line of its own, also after more installs', () => {
+  put(codex, '# Global')
+  expect(install(), 'INSTALLED')
+  fs.appendFileSync(codex, 'Do not commit.\n')
+  for (let n = 0; n < 3; n++) expect(install(), 'INSTALLED')
+  expect(uninstall(), 'REMOVED')
+  assert.equal(read(codex), '# Global\n\nDo not commit.\n')
+  // Only an empty line at the end, as some editors write it: nothing of ours stays.
+  put(codex, '# Global')
+  expect(install(), 'INSTALLED')
+  fs.appendFileSync(codex, '\n')
+  expect(uninstall(), 'REMOVED')
+  assert.equal(read(codex), '# Global\n')
+})
+test('a user folder with $& in its name', () => {
+  process.env.HOME = process.env.USERPROFILE = join(home, 'A$&B $$ C')
+  mkdir(join(os.homedir(), '.codex'))
+  expect(install(), 'INSTALLED')
+  const text = read(join(os.homedir(), '.agents', 'skills', 'nextshift', 'SKILL.md'))
+  assert.ok(text.includes('A$&B $$ C/.nextshift/app/bin/nextshift.js'), text)
+  assert.doesNotMatch(text, /\{\{NODE/)
+  expect(uninstall(), 'REMOVED')
 })
 test('uninstall preserves a rewritten skill even if the marker was removed', () => {
   both()
@@ -217,6 +240,15 @@ test('files that nextshift did not make: refused before, kept after', () => {
   assert.match(left[0][0], /^app\.removed-/)
   assert.deepEqual([left[0][1], left[1]], [[['src', [['mine.js', mine], ['notes.js', mine]]]], ['notes', [['2026122210300000.md', mine]]]])
   assert.equal(left.length, 2)
+})
+test('uninstall names the folder of the skill if a file of the user is still in it', () => {
+  both()
+  expect(install(), 'INSTALLED')
+  assert.doesNotMatch(expect(uninstall(), 'REMOVED'), /did not make/)
+  expect(install(), 'INSTALLED')
+  put(join(dirname(skill), 'mine.txt'), 'mine')
+  assert.ok(expect(uninstall(), 'REMOVED').includes(dirname(skill)))
+  assert.equal(read(join(dirname(skill), 'mine.txt')), 'mine')
 })
 test('changed skills are kept at every install and never replace each other', () => {
   both()

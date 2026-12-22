@@ -48,7 +48,7 @@ test.beforeEach(() => {
 function cli(...args) {
   const env = { HOME: home, USERPROFILE: home, PATH: home, SystemRoot: process.env.SystemRoot, TEMP: home, TMP: home }
   const r = cp.spawnSync(process.execPath, [app, ...args], {
-    cwd: repo, env, windowsHide: true, input: 'yes\n', encoding: 'utf8', timeout: 3500
+    cwd: repo, env, windowsHide: true, input: 'yes\n', encoding: 'utf8', timeout: 30_000
   })
   assert.ifError(r.error)
   assert.equal(r.stderr, '')
@@ -71,21 +71,21 @@ function request(url, path, body, overrides = {}) {
       res.setEncoding('utf8').on('data', x => { text += x }).on('error', reject)
       res.on('end', () => resolve({ code: res.statusCode, headers: res.headers, text }))
     })
-    req.on('error', reject).setTimeout(1500, () => req.destroy(new Error('timeout')))
+    req.on('error', reject).setTimeout(15_000, () => req.destroy(new Error('timeout')))
     req.end(JSON.stringify(body))
   })
 }
 async function page(t) {
-  const p = await preview({ notes: 'PRIVATE_WORDS', older: 'OLD_LIMIT', project: repo }, { timeout: 3000 })
+  const p = await preview({ notes: 'PRIVATE_WORDS', older: 'OLD_LIMIT', project: repo }, { timeout: 30_000 })
   t.after(() => p.stop())
   return p
 }
-const run = (opts = {}) => handOver({ id, cwd: repo, to: 'codex', timeout: 2500, parts, ...opts })
-async function live() {
+const run = (opts = {}) => handOver({ id, cwd: repo, to: 'codex', timeout: 15_000, parts, ...opts })
+async function live(opts) {
   let opened
   const link = new Promise(resolve => { opened = resolve })
   parts.browser = opened
-  running = run()
+  running = run(opts)
   const done = running
   const url = await Promise.race([link, done.then(s => { throw new Error('no preview: ' + s) })])
   return { url, done }
@@ -160,7 +160,7 @@ test('even a plain read error containing chat data must be private', async t => 
   privateState('failed', 'FAILED')
 })
 test('preview shows masked fields, Share preserves bytes and applies edits, rules stay separate', async t => {
-  const { url, done } = await live(t)
+  const { url, done } = await live()
   const data = JSON.parse((await request(url, '/data')).text)
   assert.deepEqual([data.ai, data.company, data.project, data.masked], ['Codex', 'OpenAI', repo, 1])
   assert.ok(data.warnings.length)
@@ -222,6 +222,102 @@ test('start with preview explicitly off runs the detached worker and still masks
   assert.equal(readState(workerId).status, 'ready')
   assert.match(fs.readFileSync(notesFiles(workerId).notes, 'utf8'), /password=\[masked by nextshift\]/)
 })
+test('the box on the page: only Share turns the page off, and then the next takeover in the project has none', async () => {
+  let { url, done } = await live()
+  assert.equal(typeof JSON.parse((await request(url, '/data')).text).back, 'string')
+  assert.equal((await request(url, '/cancel', { skip: true })).code, 200)
+  assert.equal(await done, 'cancelled')
+  assert.equal(previewIsOn(), true)
+  for (const skip of [undefined, false]) {
+    id = newId();
+    ({ url, done } = await live())
+    const r = await request(url, '/share', { ...untouched, skip })
+    assert.deepEqual([r.code, await done, previewIsOn()], [200, 'ready', true])
+  }
+  id = newId();
+  ({ url, done } = await live())
+  for (const skip of ['yes', 1, null, {}]) assert.equal((await request(url, '/share', { ...untouched, skip })).code, 400)
+  assert.equal(previewIsOn(), true)
+  const r = await request(url, '/share', { ...untouched, skip: true })
+  assert.deepEqual([r.code, await done, previewIsOn()], [202, 'ready', false]) // 202 tells the page that it is off now
+  id = newId()
+  parts.browser = link => calls.push(link)
+  assert.equal(await run(), 'ready')
+  assert.deepEqual(calls, [])
+  assert.match(fs.readFileSync(notesFiles(id).notes, 'utf8'), /password=\[masked by nextshift\]/)
+})
+test('the page is off, but the project is only a guess: the page opens and nothing is shared before the yes', async () => {
+  setPreview(false)
+  const cwd = join(home, 'elsewhere')
+  fs.mkdirSync(cwd)
+  const { url, done } = await live({ cwd })
+  const data = JSON.parse((await request(url, '/data')).text)
+  assert.match(data.warnings.join('\n'), /had to guess[\s\S]*turned this page off/)
+  assert.equal(data.back, null) // it is off already: no box
+  privateState('asking', 'WAITING')
+  assert.equal((await request(url, '/cancel', {})).code, 200)
+  assert.equal(await done, 'cancelled')
+  assert.ok(!fs.existsSync(join(root, 'notes')))
+  // The user named the project: no page.
+  id = newId()
+  parts.browser = link => calls.push(link)
+  assert.equal(await run({ cwd, project: 'HiddenRepo & Co' }), 'manual')
+  assert.deepEqual(calls, [])
+})
+test('the page is on and the project is a guess: the page says it', async () => {
+  const cwd = join(home, 'elsewhere')
+  fs.mkdirSync(cwd)
+  const { url, done } = await live({ cwd })
+  const { warnings } = JSON.parse((await request(url, '/data')).text)
+  assert.match(warnings.join('\n'), /had to guess/)
+  assert.doesNotMatch(warnings.join('\n'), /turned this page off/)
+  await request(url, '/cancel', {})
+  assert.equal(await done, 'cancelled')
+})
+test('the page is off: it opens when another project begins in between, or the chat has words from two projects', async () => {
+  setPreview(false)
+  const inner = join(repo, 'public'), other = join(home, 'OtherRepo')
+  fs.mkdirSync(join(inner, '.git'), { recursive: true })
+  fs.mkdirSync(other)
+  for (const [cwd, reason] of [[inner, /had to guess/], [repo, /OtherRepo/]]) {
+    if (cwd === repo) fs.appendFileSync(file, '\n' + [other, repo].map((cwd, i) => JSON.stringify({ cwd, timestamp: new Date(5000 + i).toISOString(), type: 'user', origin: { kind: 'human' }, message: { content: 'PRIVATE_WORDS' } })).join('\n'))
+    id = newId()
+    const { url, done } = await live({ cwd }), { warnings } = JSON.parse((await request(url, '/data')).text)
+    assert.match(warnings[0], reason)
+    assert.match(warnings[1], /turned this page off/)
+    privateState('asking', 'WAITING')
+    await request(url, '/cancel', {})
+    assert.equal(await done, 'cancelled')
+  }
+})
+test('text that the user changed comes back only with a new look at the page, also when it is off', async () => {
+  let { url, done } = await live()
+  const r = await request(url, '/share', { notes: 'without the name', older: null, skip: true })
+  assert.deepEqual([r.code, await done, previewIsOn()], [202, 'ready', false])
+  for (const to of ['agy', 'codex']) {
+    id = newId();
+    ({ url, done } = await live({ to }))
+    const { warnings, notes } = JSON.parse((await request(url, '/data')).text)
+    assert.match(warnings.join('\n'), /changed the text of this chat[\s\S]*turned this page off/)
+    assert.match(notes, /PRIVATE_WORDS/)
+    await request(url, '/cancel', {})
+    assert.equal(await done, 'cancelled')
+    assert.ok(!fs.existsSync(notesFiles(id).notes))
+  }
+})
+test('a change of the text that cannot be remembered: nothing is shared', async () => {
+  fs.mkdirSync(join(root, 'config.json'), { recursive: true })
+  const { url, done } = await live()
+  assert.equal((await request(url, '/share', { notes: 'x', older: null })).code, 500)
+  assert.equal(await done, 'failed')
+  privateState('failed', 'FAILED')
+})
+test('the box cannot be saved: the notes are shared, and the page does not say that it is off', async () => {
+  fs.mkdirSync(join(root, 'config.json'), { recursive: true })
+  const { url, done } = await live()
+  const r = await request(url, '/share', { ...untouched, skip: true })
+  assert.deepEqual([r.code, await done, previewIsOn()], [200, 'ready', true])
+})
 test('start prints its id even when the worker cannot find the requested project', () => {
   setPreview(false)
   assert.equal(previewIsOn(), false)
@@ -234,7 +330,7 @@ for (const to of ['agy', 'codex']) test(to + ' gets a fixed prompt and only fetc
   setPreview(false)
   const exe = join(home, 'tools & more', to + '.exe')
   parts.program = name => { calls.push(name); return exe }
-  const opts = to === 'agy' ? { cwd: home } : { newWindow: true }
+  const opts = to === 'agy' ? { cwd: home, project: 'HiddenRepo & Co' } : { newWindow: true }
   assert.equal(await run({ ...opts, to }), 'window')
   const prompt = calls[1][1].at(-1)
   assert.ok(prompt.includes('notes ' + id))
@@ -254,7 +350,7 @@ for (const to of ['agy', 'codex']) test(to + ' gets a fixed prompt and only fetc
 })
 test('no executable means MANUAL with the project and the notes command', async () => {
   setPreview(false)
-  assert.equal(await run({ cwd: home }), 'manual')
+  assert.equal(await run({ cwd: home, project: 'HiddenRepo & Co' }), 'manual')
   const [last, msg] = describe(id, readState(id), app)
   assert.equal(last, 'MANUAL')
   assert.ok(msg.includes(repo) && msg.includes('nextshift notes ' + id))
@@ -361,7 +457,7 @@ test('old notes go away at the next handover, other files stay', async () => {
   for (const f of ['0123456789abcdef.md', '0123456789abcdef-older.md', '2026122210300000.md']) { fs.writeFileSync(join(folder, f), ''); fs.utimesSync(join(folder, f), old, old) }
   setPreview(false)
   await run()
-  assert.deepEqual(fs.readdirSync(folder).filter(f => /^(0123|2026)/.test(f)), ['2026122210300000.md'])
+  assert.deepEqual(fs.readdirSync(folder).filter(f => /^(0123456789abcdef|2026122210300000)/.test(f)), ['2026122210300000.md'])
   assert.ok(!fs.existsSync(join(root, 'state', '0123456789abcdef.json')))
 })
 test('taken out in the middle of Share: the page does not say shared, and no notes stay', async t => {

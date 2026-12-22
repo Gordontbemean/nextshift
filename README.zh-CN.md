@@ -26,7 +26,13 @@ Claude Code 额度用完了，或者服务出问题了，任务只做了一半�
 node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
 ```
 
-用 Antigravity 的话，把 `codex` 换成 `agy`。页面会照常打开，你同意后，会有一个新窗口接着做。
+用 Antigravity 的话，把 `codex` 换成 `agy`。页面会照常打开（除非你选过不再弹出）。你同意后，会有一个新窗口接着做。
+
+**不想每次都看这个页面？** 点「同意」之前，在页面上勾选「**以后不再弹出这个页面**」。以后你在哪个 AI 里说「接手」，内容就直接交给它，你不会先看到。这对所有项目、对 Codex 和 Antigravity 都有效。像密码的地方仍会自动遮住。你在页面上删掉的内容，只对那一次接手有效。所以有两种情况还会弹：nextshift 拿不准是哪个项目（你没说项目名，从文件夹也不能确定；或者同一个对话里你在两个项目里说过话），或者同一个对话的文字你以前改过。想让页面回来，运行下面这一行（把 `on` 换成 `off`，效果和勾选一样）：
+
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" config preview on
+```
 
 如果当前对话已经在那个项目里，就直接接着做；不在，就在项目里开一个新窗口。这需要电脑上有 `codex` 或 `agy` 命令；没有的话，nextshift 会告诉你怎么手动做。
 
@@ -39,7 +45,7 @@ node "$HOME/.nextshift/app/bin/nextshift.js" start --to codex
 打开 PowerShell，粘贴这一行：
 
 ```powershell
-$env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.ps1 | iex
+$env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.ps1 | iex
 ```
 
 ### Mac
@@ -47,29 +53,29 @@ $env:NEXTSHIFT_LANGUAGE='zh'; irm https://raw.githubusercontent.com/Gordontbemea
 打开「终端」，粘贴这一行。Linux 也用这一行，但还没人在 Linux 上试过：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.0/install.sh | NEXTSHIFT_LANGUAGE=zh sh
+curl -fsSL https://raw.githubusercontent.com/Gordontbemean/nextshift/v0.1.1/install.sh | NEXTSHIFT_LANGUAGE=zh sh
 ```
 
-不想直接运行网上的脚本？下载整个仓库，看过以后在文件夹里运行 `node bin/nextshift.js install --language zh`。它不依赖任何别的包。
+不想直接运行网上的脚本，或者这一行下载不下来？在 GitHub 页面上点 Code，再点 Download ZIP，解压，看过以后在那个文件夹里运行 `node bin/nextshift.js install --language zh`。它不依赖任何别的包。
 
 ### 装好以后
 
 在 Codex 或 Antigravity 里开一个新对话。
 
-中文版的页面、按钮和 nextshift 的提示都是中文。另外有[英文版](README.md)，是同一个程序：运行英文版的安装命令，或者运行 `node "$HOME\.nextshift\app\bin\nextshift.js" config language en`，就能换过去。给下一个 AI 看的固定规则在两个版本里都是英文，规则要求 AI 用你在对话里用的语言回答。
+中文版的页面、按钮和 nextshift 的提示都是中文。另外有[英文版](README.md)，是同一个程序：运行英文版的安装命令，或者运行 `node "$HOME/.nextshift/app/bin/nextshift.js" config language en`，就能换过去。给下一个 AI 看的固定规则在两个版本里都是英文，规则要求 AI 用你在对话里用的语言回答。
 
 **安装会改什么：** 把程序放到 `~/.nextshift`；给你有的每个 AI 加一个叫 `nextshift` 的 skill；在 `~/.codex/AGENTS.md` 和 `~/.gemini/GEMINI.md` 里加一段三行的说明（含首尾标记），让 AI 认得这几个词。skill 放在 `~/.agents/skills`（Codex）和 `~/.gemini/config/skills`（Antigravity）。如果你用了 `CODEX_HOME` 或 `AGENTS.override.md`，这段说明就加在那里，因为 Codex 读的是那一份。信任、sandbox、批准这些设置都不会动。
 
-**检查**（这一行在 PowerShell 和 sh 里都能用；在 sh 里请把 `\` 写成 `/`）：
+**检查**（这一行和下一行在 PowerShell 和 Mac 的终端里都能用）：
 
-```powershell
-node "$HOME\.nextshift\app\bin\nextshift.js" doctor
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" doctor
 ```
 
 **卸载：**
 
-```powershell
-node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
+```sh
+node "$HOME/.nextshift/app/bin/nextshift.js" uninstall
 ```
 
 程序、交接内容、skill 和加进去的那一段都会删掉。你放进程序或 skill 文件夹的文件，或者在那里改过的文件，会留下，并告诉你在哪里。交出去的内容和设置一定会删掉，你改过也一样；想保留就先复制出来。Codex 或 Antigravity 已经读过的内容，会留在它们自己的聊天记录里。
@@ -87,12 +93,6 @@ node "$HOME\.nextshift\app\bin\nextshift.js" uninstall
 
 哪些试过、哪些没试过，写在 [REVIEW.md](REVIEW.md)（英文）。
 
-清楚后果的话，可以关掉预览。之后聊天内容会不经询问直接交给另一个 AI。（`on` 可以重新打开。）
-
-```powershell
-node "$HOME\.nextshift\app\bin\nextshift.js" config preview off
-```
-
 ## 其他工具
 
 [cli-continues](https://github.com/yigitkonur/cli-continues) 能在 16 种工具之间来回转移对话。如果你要的不只是从 Claude Code 到 Codex 或 Antigravity，用它更合适。按它 2026 年 12 月 22 日的 README，区别是：
@@ -107,7 +107,7 @@ node "$HOME\.nextshift\app\bin\nextshift.js" config preview off
 
 ## 隐私
 
-nextshift 自己不会上传任何东西，没有统计，也不用注册。你同意后，另一个 AI 会读这份内容，之后它就在 OpenAI 或 Google 那里，按你和它们的条款处理。详见 [PRIVACY.md](PRIVACY.md)（英文）。
+nextshift 自己不会上传任何东西，没有统计，也不用注册。你同意后，另一个 AI 会读这份内容，之后它就在 OpenAI 或 Google 那里，按你和它们的条款处理。详见[隐私说明](PRIVACY.zh-CN.md)。
 
 ## 开发
 

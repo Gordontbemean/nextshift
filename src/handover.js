@@ -2,12 +2,14 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { findChat, isInside } from './chats.js'
 import { AIS, RULES, isFresh, makeNotes, mask } from './notes.js'
 import { preview } from './preview.js'
-import { beat, checkId, clean, newId, notesFiles, previewIsOn, readState, reason, saveNotes, saveState, silence, tell, Told } from './store.js'
+import { beat, checkId, clean, keepChanged, newId, notesFiles, previewIsOn, readState, reason, saveNotes, saveState, setPreview, silence, tell, Told, wasChanged } from './store.js'
 import { findProgram, openBrowser, openTerminal } from './system.js'
 
+export const APP = fileURLToPath(new URL('../bin/nextshift.js', import.meta.url)).replaceAll('\\', '/')
 const SHARED = ['shared', 'ready', 'opening', 'window', 'opened', 'manual']
 const LIVE = { starting: 90, asking: 15, unseen: 15, shared: 15, opening: 15 } // seconds without a sign of life. Reading many chats can take a while
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -81,10 +83,10 @@ async function openWindow(id, s, { terminal = openTerminal, program = findProgra
 }
 
 /** `open ID`: the AI that got READY cannot work in the project from its chat. The agreed notes stay as they are. */
-export async function openAgain(id, parts) {
-  const s = readState(checkId(id))
-  if (!s || !SHARED.includes(s.status)) throw new Told('The user did not agree to share these notes.')
-  if (!received(id, s)) throw new Told(GONE)
+export async function openAgain(id, { person = false, ...parts } = {}) {
+  const s = readState(checkId(id)), t = tell(person ? undefined : 'en')
+  if (!s || !SHARED.includes(s.status)) throw new Told(person ? t('There is no handover with this id that you agreed to.', '没有这个编号的交接，或者你没有同意过。') : 'The user did not agree to share these notes.')
+  if (!received(id, s)) throw new Told(person ? t('The notes, or a part of them, are gone (they stay seven days). Start again.', '交接内容（或其中一部分）已经不在了，只保留 7 天。请重新开始。') : GONE)
   await openWindow(id, s, { wait: 40_000, ...parts })
   return readState(id)
 }
@@ -109,6 +111,7 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     const agreed = { to, project: chat.folder }
     const save = texts => {
       if (gone()) throw new Told('nextshift was taken out meanwhile.')
+      if (texts.notes !== notes || texts.older !== older) keepChanged(chat.file)
       saveNotes(id, texts.notes, texts.older)
       agreed.older = !!texts.older
       try { if (put({ ...agreed, status: 'shared' }) !== 'shared') throw new Told('nextshift was taken out meanwhile.') } catch (e) {
@@ -116,15 +119,22 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
         throw e
       }
       shared = true
+      // The box on the page. If this cannot be saved, the page only comes again.
+      if (texts.skip) try { setPreview(false); return true } catch { return false }
     }
-    if (previewIsOn()) {
-      const warnings = []
+    // With the page off, the text goes only if it is clear that the user means it. Else the page opens all the same.
+    const isOn = previewIsOn(), unclear = []
+    if (chat.guessed) unclear.push(t('You named no project, and the folder where you are does not tell for certain which one you mean. So nextshift had to guess. Check if this is the right project.', '你没有说项目名，从你现在所在的文件夹也不能确定是哪个项目，所以这是 nextshift 猜的。请看一下项目对不对。'))
+    if (chat.elsewhere.length) unclear.push(t(`In this chat you also wrote in another project: ${chat.elsewhere.join(', ')}. These words are in the text too. Check if they may go along.`, `这个对话里，你也在别的项目里说过话：${chat.elsewhere.join('、')}。那些话也在下面的内容里，请看一下能不能一起交出去。`))
+    if (wasChanged(chat.file)) unclear.push(t('You changed the text of this chat at an earlier takeover. The changes were not kept: here is the whole text again.', '以前交接这个对话时，你改过文字。改动没有保留，下面又是完整的内容。'))
+    if (isOn || unclear.length) {
+      const warnings = isOn ? unclear : [...unclear, t('You turned this page off. It opens now because of the point above.', '你选过「以后不再弹出这个页面」。因为上面说的情况，这次还是打开了。')]
       if (isFresh(chat)) warnings.push(t('Claude worked in this chat less than three minutes ago. Stop it there first, or two AIs change the same files.', 'Claude 三分钟内还在这个对话里工作。请先停下它，不然两个 AI 会同时改同一批文件。'))
       if (doubt) warnings.push(t(`Places where ordinary words come after a word like "password": ${doubt}. They are not masked, so look at them.`, `有 ${doubt} 处「密码」「password」这类词后面是普通文字，没有遮住，请自己看一下。`))
       if (chat.broken) warnings.push(t(`Entries of the chat that could not be read: ${chat.broken}. Something can be missing.`, `有 ${chat.broken} 条聊天记录读不出来，可能缺内容。`))
       if (mask(chat.folder)[1]) warnings.push(t('The path of the project looks like it holds a password. The AI gets this path as it is, because it works there.', '项目路径里好像有密码。AI 要在那里工作，所以会看到完整路径。'))
       let seen = false
-      const page = await preview({ ai: AIS[to].name, company: AIS[to].company, project: chat.folder, masked, warnings, notes, older },
+      const page = await preview({ ai: AIS[to].name, company: AIS[to].company, project: chat.folder, masked, warnings, notes, older, back: isOn ? command(APP) + ' config preview on' : null },
         { timeout, save, onSeen: () => { if (!seen) { seen = true; put({ status: 'asking' }) } } })
       if (put({ status: 'unseen' }) === 'cancelled') { page.stop(); return 'cancelled' }
       show(page.url)
