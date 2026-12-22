@@ -6,8 +6,8 @@ import { language, tell } from './store.js'
 const LIMIT = 20_000_000
 /** What it means to turn the page off. The page and the terminal say the same. */
 export const MEANING = [
-  'Without this page, the text goes at once to the AI where you say "take over", and you do not see the text first. This counts for all projects, for Codex and for Antigravity. What you change or delete on the page counts only for that one takeover. The search for passwords stays on, but it does not find everything. The page still opens if nextshift is not sure about the project, or if you changed the text of the same chat before.',
-  '不再弹出这个页面以后，你在哪个 AI 里说「接手」，内容就直接交给它，你不会先看到。这对所有项目、对 Codex 和 Antigravity 都有效。你在页面上改掉或删掉的内容，只对那一次有效。像密码的地方仍会自动遮住，但不保证全部找到。只有 nextshift 拿不准是哪个项目，或者同一个对话的文字你以前改过时，页面才会再打开。',
+  'Without this page, the text goes at once to the AI where you say "take over", and you do not see the text first. This counts for all projects, for Codex and for Antigravity. What you change or delete on the page counts only for that one takeover. What looks like a password is still masked, but not everything is found: a password can go along without your seeing it. If you often write passwords in your chats, keep this page. The page still opens if nextshift is not sure which project you mean, if something was masked, if it notices words like "password" or "API key" in the text, or if you changed the text of the same chat before.',
+  '不再弹出这个页面以后，你在哪个 AI 里说「接手」，内容就直接交给它，你不会先看到。这对所有项目、对 Codex 和 Antigravity 都有效。你在页面上改掉或删掉的内容，只对那一次有效。像密码的地方仍会自动遮住，但不保证全部找到：没认出来的密码，可能在你没看到的时候一起交出去。如果你经常在对话里写密码，建议保留这个页面。遇到这些情况，页面仍会打开：nextshift 拿不准是哪个项目，遮住了像密码的内容，发现内容里有「密码」「API key」这类词，或者同一个对话的文字你以前改过。',
 ]
 // Every text of the page is in the language of the installed version. `js` puts one into the script.
 const page = (nonce, lang, t = tell(lang), js = (en, zh) => JSON.stringify(t(en, zh))) => `<!doctype html><html lang="${t('en', 'zh-CN')}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>nextshift</title>

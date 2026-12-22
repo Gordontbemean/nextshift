@@ -8,7 +8,7 @@ import cp from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { preview } from '../src/preview.js'
 import { command, describe, handOver, openAgain, takeNotes, waitFor } from '../src/handover.js'
-import { newId, checkId, readState, saveState, notesFiles, previewIsOn, setPreview } from '../src/store.js'
+import { newId, checkId, keepChanged, language, readState, saveState, notesFiles, previewIsOn, setLanguage, setPreview, wasChanged } from '../src/store.js'
 import { findProgram, openTerminal } from '../src/system.js'
 
 let home, running
@@ -28,7 +28,7 @@ test.beforeEach(t => {
 })
 
 const app = fileURLToPath(new URL('../bin/nextshift.js', import.meta.url))
-const privateText = /HiddenRepo|PRIVATE_WORDS|OLD_LIMIT|pw987654/
+const privateText = /HiddenRepo|PRIVATE_WORDS|OLD_LIMIT|ab987654/
 const untouched = { notes: null, older: null }
 let id, repo, root, file, calls, parts
 test.beforeEach(() => {
@@ -38,13 +38,17 @@ test.beforeEach(() => {
   file = join(home, '.claude', 'projects', 'bucket', 'chat.jsonl')
   fs.mkdirSync(repo)
   fs.mkdirSync(join(file, '..'), { recursive: true })
-  const rows = ['OLD_LIMIT\r\nno commit', 'PRIVATE_WORDS password=pw987654\r\n' + 'x'.repeat(199950)]
-  fs.writeFileSync(file, rows.map((content, i) => JSON.stringify({
-    cwd: repo, timestamp: new Date(1000 + i).toISOString(), type: 'user', origin: { kind: 'human' }, message: { content }
-  })).join('\n') + '\n{')
+  chat('some other ab987654')
   calls = []
   parts = { wait: 0, browser: url => calls.push(url), program: () => null, terminal: (...a) => calls.push(a) }
 })
+/** Two messages of the user. Together they are too long for one file. */
+function chat(words) {
+  const rows = ['OLD_LIMIT\r\nno commit', `PRIVATE_WORDS ${words}\r\n` + 'x'.repeat(199950)]
+  fs.writeFileSync(file, rows.map((content, i) => JSON.stringify({
+    cwd: repo, timestamp: new Date(1000 + i).toISOString(), type: 'user', origin: { kind: 'human' }, message: { content }
+  })).join('\n') + '\n{')
+}
 function cli(...args) {
   const env = { HOME: home, USERPROFILE: home, PATH: home, SystemRoot: process.env.SystemRoot, TEMP: home, TMP: home }
   const r = cp.spawnSync(process.execPath, [app, ...args], {
@@ -160,12 +164,13 @@ test('even a plain read error containing chat data must be private', async t => 
   privateState('failed', 'FAILED')
 })
 test('preview shows masked fields, Share preserves bytes and applies edits, rules stay separate', async t => {
+  chat('password=ab987654')
   const { url, done } = await live()
   const data = JSON.parse((await request(url, '/data')).text)
   assert.deepEqual([data.ai, data.company, data.project, data.masked], ['Codex', 'OpenAI', repo, 1])
   assert.ok(data.warnings.length)
   assert.match(data.notes, /PRIVATE_WORDS password=\[masked by nextshift\]\r\n/)
-  assert.doesNotMatch(data.notes, /pw987654|RULES for you/)
+  assert.doesNotMatch(data.notes, /ab987654|RULES for you/)
   assert.match(data.older, /OLD_LIMIT\r\nno commit/)
   const older = '  no commit\r\n禁止 push\t'
   assert.equal((await request(url, '/share', { notes: null, older })).code, 200)
@@ -213,14 +218,14 @@ test('piped yes cannot opt out, damaged settings ask, preview on works', () => {
   fs.writeFileSync(join(root, 'config.json'), '{"preview":false')
   assert.equal(previewIsOn(), true)
 })
-test('start with preview explicitly off runs the detached worker and still masks secrets', () => {
+test('start with preview explicitly off runs the detached worker', () => {
   setPreview(false)
   assert.equal(previewIsOn(), false)
   const r = cli('start', '--to', 'codex')
   assert.equal(r.last, 'READY')
   const workerId = r.out.match(/([a-f0-9]{16})\.md/)[1]
   assert.equal(readState(workerId).status, 'ready')
-  assert.match(fs.readFileSync(notesFiles(workerId).notes, 'utf8'), /password=\[masked by nextshift\]/)
+  assert.match(fs.readFileSync(notesFiles(workerId).notes, 'utf8'), /PRIVATE_WORDS some other/)
 })
 test('the box on the page: only Share turns the page off, and then the next takeover in the project has none', async () => {
   let { url, done } = await live()
@@ -244,7 +249,7 @@ test('the box on the page: only Share turns the page off, and then the next take
   parts.browser = link => calls.push(link)
   assert.equal(await run(), 'ready')
   assert.deepEqual(calls, [])
-  assert.match(fs.readFileSync(notesFiles(id).notes, 'utf8'), /password=\[masked by nextshift\]/)
+  assert.match(fs.readFileSync(notesFiles(id).notes, 'utf8'), /PRIVATE_WORDS some other/)
 })
 test('the page is off, but the project is only a guess: the page opens and nothing is shared before the yes', async () => {
   setPreview(false)
@@ -290,6 +295,39 @@ test('the page is off: it opens when another project begins in between, or the c
     assert.equal(await done, 'cancelled')
   }
 })
+test('the page is off: it opens when the text speaks of a password', async () => {
+  setPreview(false)
+  assert.equal(await run(), 'ready')
+  fs.appendFileSync(file, '\n' + JSON.stringify({ cwd: repo, timestamp: new Date(9000).toISOString(), type: 'user', origin: { kind: 'human' }, message: { content: '密码是“Summer！2026”，不要提交' } }))
+  id = newId()
+  const { url, done } = await live(), { warnings, notes } = JSON.parse((await request(url, '/data')).text)
+  assert.match(warnings.join('\n'), /speaks of a password or a key[\s\S]*turned this page off/)
+  assert.ok(notes.includes('密码是[masked by nextshift]，不要提交'))
+  await request(url, '/cancel', {})
+  assert.equal(await done, 'cancelled')
+  assert.ok(!fs.existsSync(notesFiles(id).notes))
+})
+test('settings that cannot be read: the page opens, and nothing of them gets lost', t => {
+  setLanguage('zh')
+  setPreview(false)
+  keepChanged('/a/one.jsonl')
+  keepChanged('/b/two.jsonl')
+  assert.deepEqual(['one', 'two', 'three'].map(x => wasChanged(`/c/${x}.jsonl`)), [true, true, false])
+  const read = fs.readFileSync
+  let times = 2, code = 'EBUSY'
+  t.mock.method(fs, 'readFileSync', (f, ...x) => {
+    if (String(f).endsWith('config.json') && times-- > 0) throw Object.assign(new Error('in use'), { code })
+    return read(f, ...x)
+  })
+  setPreview(false) // it tries again
+  assert.deepEqual([language(), previewIsOn()], ['zh', false])
+  times = Infinity
+  code = 'EIO'
+  assert.deepEqual([previewIsOn(), language()], [true, 'en'])
+  assert.throws(() => setPreview(false), { code })
+  times = 0
+  assert.deepEqual([language(), previewIsOn()], ['zh', false])
+})
 test('text that the user changed comes back only with a new look at the page, also when it is off', async () => {
   let { url, done } = await live()
   const r = await request(url, '/share', { notes: 'without the name', older: null, skip: true })
@@ -306,7 +344,8 @@ test('text that the user changed comes back only with a new look at the page, al
   }
 })
 test('a change of the text that cannot be remembered: nothing is shared', async () => {
-  fs.mkdirSync(join(root, 'config.json'), { recursive: true })
+  fs.mkdirSync(root)
+  fs.writeFileSync(join(root, 'changed'), 'in the way')
   const { url, done } = await live()
   assert.equal((await request(url, '/share', { notes: 'x', older: null })).code, 500)
   assert.equal(await done, 'failed')

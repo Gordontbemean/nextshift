@@ -56,10 +56,10 @@ test('the English page holds only English, the Chinese one has Chinese buttons',
 })
 test('what it means to turn the page off is said in full, in both languages', async () => {
   const en = script(await pageText())
-  for (const part of [/all projects/, /Codex and for Antigravity/, /do not see the text first/, /only for that one takeover/, /does not find everything/, /not sure about the project/, /changed the text of the same chat/, /No answer came back/]) assert.match(en, part)
+  for (const part of [/all projects/, /Codex and for Antigravity/, /do not see the text first/, /only for that one takeover/, /does not find everything/, /a password can go along without your seeing it.*keep this page.*not sure which project you mean, if something was masked, if it notices words like \\?"password\\?" or \\?"API key\\?"/, /changed the text of the same chat/, /No answer came back/]) assert.match(en, part)
   setLanguage('zh')
   const zh = script(await pageText())
-  for (const part of [/所有项目/, /Codex 和 Antigravity 都有效/, /不会先看到/, /只对那一次有效/, /不保证全部找到/, /拿不准是哪个项目/, /你以前改过/, /没有收到回应/]) assert.match(zh, part)
+  for (const part of [/所有项目/, /Codex 和 Antigravity 都有效/, /不会先看到/, /只对那一次有效/, /不保证全部找到/, /没认出来的密码，可能在你没看到的时候一起交出去.*建议保留这个页面.*拿不准是哪个项目，遮住了像密码的内容，发现内容里有「密码」「API key」这类词/, /你以前改过/, /没有收到回应/]) assert.match(zh, part)
 })
 test('the commands in the documents work in PowerShell and in sh', () => {
   for (const f of ['README.md', 'README.zh-CN.md', 'PRIVACY.md', 'PRIVACY.zh-CN.md']) {

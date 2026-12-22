@@ -9,6 +9,9 @@ const MARKS = ['CLAUDE.md', 'AGENTS.md', 'PLAN.md', 'PROGRESS.md', 'pyproject.to
 const PROGRAMS = ['task-notification', 'peer', 'peer-send-message'] // known marks of messages that nobody typed
 // What the user typed after a command, like "/plan do not edit", is no extra.
 const EXTRAS = /<(command-(?!args)[a-z]+|local-command-[a-z]+)>[\s\S]*?<\/\1>|<command-args>\s*<\/command-args>|\[Request interrupted by user[^\]]*\]/g
+// But some commands only set something: "/model opus" alone is no task, and a chat with nothing else is not the one to take over.
+const SETS = /<command-name>\s*\/?(?:add-dir|agents|allowed-tools|branch|clear|color|config|context|continue|copy|cost|doctor|effort|exit|export|fast|fork|help|hooks|ide|keybindings|login|logout|marketplace|mcp|memory|model|new|output-style|permissions|plugins?|privacy-settings|quit|remote-control|rename|reset|resume|rewind|sandbox|settings|skills|stats|status|statusline|tasks|terminal-setup|theme|upgrade|usage|vim)\s*<\/command-name>(?:\s*<command-message>[^<]*<\/command-message>)?\s*<command-args>[\s\S]*?<\/command-args>/g
+const typed = text => text.replace(SETS, '').replace(EXTRAS, '').trim()
 
 export const claudeFolder = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 
@@ -21,12 +24,35 @@ function behind(folder) {
   }
   return real
 }
+const folds = new Map()
+/** Are App and app the same name in this folder? On Windows and on most Macs they are, but a disk or a folder can be set up in another way. */
+function foldsCase(folder, name) {
+  if (!windows && process.platform !== 'darwin') return false
+  if (!folds.has(folder)) {
+    const other = name.replace(/[a-z]/gi, x => (x > 'Z' ? x.toUpperCase() : x.toLowerCase()))
+    if (other === name) return true
+    try {
+      const [a, b] = [name, other].map(x => fs.statSync(path.join(folder, x), { bigint: true, throwIfNoEntry: false }))
+      if (!a) return true // gone: nothing to try it with
+      folds.set(folder, !!b && a.ino === b.ino && a.dev === b.dev)
+    } catch { return true }
+  }
+  return folds.get(folder)
+}
 /** One spelling for the same folder. */
-export const plain = folder => (windows || process.platform === 'darwin' ? behind(folder).toLowerCase() : behind(folder))
+export function plain(folder) {
+  const real = behind(folder), { root } = path.parse(real)
+  let here = root, one = windows ? root.toLowerCase() : root
+  for (const name of real.slice(root.length).split(path.sep).filter(Boolean)) {
+    one = path.join(one, foldsCase(here, name) ? name.toLowerCase() : name)
+    here = path.join(here, name)
+  }
+  return one
+}
 
 export function isInside(folder, around) {
-  const way = path.relative(plain(around), plain(folder))
-  return way === '' || (way !== '..' && !way.startsWith('..' + path.sep) && !path.isAbsolute(way))
+  const inner = plain(folder), outer = plain(around)
+  return inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : outer + path.sep)
 }
 
 const known = new Map()
@@ -86,12 +112,12 @@ export function author(r) {
   if (r.isSidechain || r.isCompactSummary) return [null, '']
   const message = object(r.message), extra = object(r.attachment), from = object(r.origin).kind, by = object(extra.origin).kind
   const queued = r.type === 'attachment' && extra.type === 'queued_command' // typed while Claude was working
-  if (r.type === 'user' && from === 'human') return ['USER', words(message.content)]
-  if (queued && by === 'human') return ['USER', words(extra.prompt)]
   let text = ''
-  if (r.type === 'user' && !r.isMeta && r.entrypoint !== 'sdk-cli' && !PROGRAMS.includes(from)) text = words(message.content)
+  const human = r.type === 'user' ? from === 'human' : queued && by === 'human'
+  if (human) text = words(queued ? extra.prompt : message.content)
+  else if (r.type === 'user' && !r.isMeta && r.entrypoint !== 'sdk-cli' && !PROGRAMS.includes(from)) text = words(message.content)
   else if (queued && !PROGRAMS.includes(by) && extra.commandMode !== 'task-notification') text = words(extra.prompt)
-  return text.replace(EXTRAS, '').trim() ? ['NOT SURE', text] : [null, '']
+  return typed(text) ? [human ? 'USER' : 'NOT SURE', text] : [null, '']
 }
 
 function* entries(file) {
@@ -108,7 +134,7 @@ function* entries(file) {
   }
 }
 
-/** One chat. said: [who, text] in order, steps: [tool, what, has a result], elsewhere: other projects in which the user wrote in it. */
+/** One chat. said: [who, text] in order, steps: [tool, what, has a result], elsewhere: other projects in which something was written in it. */
 export function readChat(file) {
   const c = { file, folder: null, asked: '', typed: '', saved: '', worked: '', broken: 0, said: [], summary: '', tasks: null, steps: [] }
   let first = null, start = null, worked = null, lastFolder = null
@@ -178,7 +204,8 @@ export function readChat(file) {
     const whole = projectOf(c.folder)
     if (!isGeneral(whole)) c.folder = whole
   }
-  c.elsewhere = [...new Set([...places].filter(x => c.folder && !isGeneral(x) && !isInside(x, c.folder)).map(projectOf))]
+  // Also one that lies inside this project, but is a project of its own.
+  c.elsewhere = [...new Set([...places].filter(x => c.folder && !isGeneral(x) && !(isInside(x, c.folder) && belongs(x, c.folder))).map(projectOf))]
   const top = c.folder
   c.steps = steps.slice(-25).map(([id, name, target]) => [name, inner(target, top), results.has(id)])
   return c
@@ -232,7 +259,7 @@ export function findChat({ cwd = process.cwd(), project = null, root = claudeFol
   if (!all.length) throw new Told(tell()('No chat with Claude Code is saved on this computer.', '这台电脑上没有保存的 Claude Code 聊天。'))
   if (project) {
     // A path counts from the folder of the user: this can run in a second process that is somewhere else.
-    const isPath = /[\\/]/.test(project), full = isPath && plain(path.resolve(cwd, project.trim().replace(/^~(?=[\\/])/, () => os.homedir())))
+    const isPath = /[\\/]|^\s*(?:\.\.?|~)\s*$/.test(project), full = isPath && plain(path.resolve(cwd, project.trim().replace(/^~(?=[\\/]|$)/, () => os.homedir())))
     // Only the full name: a part of it could open the wrong project.
     const name = project.trim().toLowerCase()
     const fits = all.filter(c => (isPath ? plain(c.folder) === full : path.basename(c.folder).toLowerCase() === name))

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
+import cp from 'node:child_process'
 import { join } from 'node:path'
 import { isInside, plain, findChat, readChat } from '../src/chats.js'
 
@@ -98,7 +99,28 @@ test('a path of a project counts from the folder of the user, also with ~', () =
   const b = log('b', dir('work', 'public'), 2, user('y'))
   const cwd = dir('work'), old = process.cwd()
   process.chdir(home) // the second process starts here
-  try { for (const project of ['./public', '~/work/public', '../work/public', ' ./public ']) assert.equal(findChat({ cwd, project }).file, b, project) } finally { process.chdir(old) }
+  try {
+    for (const project of ['./public', '~/work/public', '../work/public', ' ./public ']) assert.equal(findChat({ cwd, project }).file, b, project)
+    assert.equal(findChat({ cwd: join(cwd, 'public'), project: '.' }).file, b)
+    assert.equal(findChat({ cwd: dir('work', 'public', 'src'), project: ' .. ' }).file, b)
+    const c = log('c', home, 3, user('z'))
+    assert.equal(findChat({ cwd, project: '~' }).file, c)
+  } finally { process.chdir(old) }
+})
+test('two projects whose names differ only in large and small letters', t => {
+  const top = dir('Both')
+  if (process.platform === 'win32') cp.spawnSync(join(process.env.SystemRoot, 'System32', 'fsutil.exe'), ['file', 'setCaseSensitiveInfo', top, 'enable'], { windowsHide: true })
+  const [one, two] = ['App', 'app'].map(x => join(top, x))
+  fs.mkdirSync(one)
+  // Where both are the same folder, both ways to write it are one project.
+  try { fs.mkdirSync(two) } catch {
+    const only = log('only', one, 1, user('x'))
+    return assert.deepEqual([findChat({ cwd: home, project: two }).file, isInside(join(two, 'x'), one)], [only, true])
+  }
+  const a = log('a', one, 1, user('x')), b = log('b', two, 2, user('y'))
+  assert.deepEqual([one, two].map(project => findChat({ cwd: home, project }).file), [a, b])
+  assert.deepEqual([one, two].map(cwd => findChat({ cwd }).file), [a, b])
+  assert.deepEqual([isInside(join(one, 'x'), one), isInside(join(two, 'x'), one)], [true, false])
 })
 test('words from another project in the same chat are named', () => {
   dir('one', '.git')
@@ -107,12 +129,31 @@ test('words from another project in the same chat are named', () => {
   const c = readChat(log('m', dir('one', 'src'), 1, user('first'), at(dir('two', 'lib'), 'second')))
   assert.deepEqual([c.folder, c.elsewhere], [dir('two'), [dir('one')]])
   assert.deepEqual(readChat(log('n', home, 1, user('hello'), at(dir('two'), 'go'), at(dir('two', 'lib'), 'on'))).elsewhere, [])
+  // Also one that lies inside this project. A part of the same Git project is none.
+  dir('work', 'private', '.git')
+  const inner = readChat(log('i', dir('work', 'private'), 1, user('Customer: Alice'), at(dir('work'), 'Fix the public site')))
+  assert.deepEqual([inner.folder, inner.elsewhere], [dir('work'), [dir('work', 'private')]])
+  dir('two', 'part')
+  fs.writeFileSync(join(home, 'two', 'part', 'package.json'), '{}')
+  assert.deepEqual(readChat(log('p', dir('two'), 1, user('x'), at(dir('two', 'part'), 'y'), at(dir('two'), 'z'))).elsewhere, [])
 })
 test('what the user typed after a command is not lost', () => {
   const typed = '<command-message>plan</command-message>\n<command-name>/plan</command-name>\n<command-args>Do not edit files</command-args>'
   const c = readChat(log('c', dir('repo'), 1, user('go'), { ...user(typed), origin: undefined }, { ...user('<command-name>/clear</command-name>\n<command-args></command-args>'), origin: undefined }))
   assert.deepEqual(c.said.slice(-1), [['NOT SURE', typed]])
   assert.equal(c.said.length, 2)
+})
+test('a chat in which only something was set is not the newest one, one with a task after a command is', () => {
+  const cwd = dir('repo'), command = (name, words) => ({ ...user(`<command-name>/${name}</command-name>\n<command-message>${name}</command-message>\n<command-args>${words}</command-args>`), origin: undefined })
+  const task = log('a', cwd, 1, user('Do not commit. Fix the parser.'))
+  log('b', cwd, 9, command('model', 'opus'), command('effort', 'high'))
+  log('d', cwd, 10, { ...command('model', 'opus'), origin: human })
+  assert.equal(findChat({ cwd }).file, task)
+  const plan = log('c', cwd, 20, command('plan', 'the new page'))
+  assert.equal(findChat({ cwd }).file, plan)
+  // Two commands in one entry: the limit in the second one stays.
+  const both = [command('model', 'opus'), command('plan', 'Do not edit files')].map(r => text(r.message.content))
+  assert.match(readChat(log('e', cwd, 30, { ...user(both), origin: undefined })).said[0][1], /Do not edit files/)
 })
 test('compare instants even across different time zone offsets', () => {
   const cwd = dir('one')

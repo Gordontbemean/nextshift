@@ -107,7 +107,7 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     clean()
     const chat = findChat({ cwd, project })
     if (!fs.statSync(chat.folder, { throwIfNoEntry: false })?.isDirectory()) throw new Told(t('The folder of this project does not exist any more.', '这个项目的文件夹已经不存在了。'))
-    const { notes, older, masked, doubt } = makeNotes(chat, to)
+    const { notes, older, masked, secrets } = makeNotes(chat, to)
     const agreed = { to, project: chat.folder }
     const save = texts => {
       if (gone()) throw new Told('nextshift was taken out meanwhile.')
@@ -125,14 +125,14 @@ export async function handOver({ id, to, project = null, cwd, newWindow = false,
     // With the page off, the text goes only if it is clear that the user means it. Else the page opens all the same.
     const isOn = previewIsOn(), unclear = []
     if (chat.guessed) unclear.push(t('You named no project, and the folder where you are does not tell for certain which one you mean. So nextshift had to guess. Check if this is the right project.', '你没有说项目名，从你现在所在的文件夹也不能确定是哪个项目，所以这是 nextshift 猜的。请看一下项目对不对。'))
-    if (chat.elsewhere.length) unclear.push(t(`In this chat you also wrote in another project: ${chat.elsewhere.join(', ')}. These words are in the text too. Check if they may go along.`, `这个对话里，你也在别的项目里说过话：${chat.elsewhere.join('、')}。那些话也在下面的内容里，请看一下能不能一起交出去。`))
+    if (chat.elsewhere.length) unclear.push(t(`This chat also holds messages from another project: ${chat.elsewhere.join(', ')}. They are in the text too. Check if they may go along.`, `这个对话里也有在别的项目里写的话：${chat.elsewhere.join('、')}。那些话也在下面的内容里，请看一下能不能一起交出去。`))
+    if (secrets) unclear.push(t('The text speaks of a password or a key. What belongs to one cannot be told for certain: it can still be readable, or other words can be masked. Look at these places.', '内容里提到了密码或密钥。哪些字属于密码，程序没法完全确定：可能有密码没遮住，也可能误遮了别的字。请自己看一下这些地方。'))
+    if (mask(chat.folder)[1]) unclear.push(t('The path of the project looks like it holds a password. The AI gets this path as it is, because it works there.', '项目路径里好像有密码。AI 要在那里工作，所以会看到完整路径。'))
     if (wasChanged(chat.file)) unclear.push(t('You changed the text of this chat at an earlier takeover. The changes were not kept: here is the whole text again.', '以前交接这个对话时，你改过文字。改动没有保留，下面又是完整的内容。'))
     if (isOn || unclear.length) {
       const warnings = isOn ? unclear : [...unclear, t('You turned this page off. It opens now because of the point above.', '你选过「以后不再弹出这个页面」。因为上面说的情况，这次还是打开了。')]
       if (isFresh(chat)) warnings.push(t('Claude worked in this chat less than three minutes ago. Stop it there first, or two AIs change the same files.', 'Claude 三分钟内还在这个对话里工作。请先停下它，不然两个 AI 会同时改同一批文件。'))
-      if (doubt) warnings.push(t(`Places where ordinary words come after a word like "password": ${doubt}. They are not masked, so look at them.`, `有 ${doubt} 处「密码」「password」这类词后面是普通文字，没有遮住，请自己看一下。`))
       if (chat.broken) warnings.push(t(`Entries of the chat that could not be read: ${chat.broken}. Something can be missing.`, `有 ${chat.broken} 条聊天记录读不出来，可能缺内容。`))
-      if (mask(chat.folder)[1]) warnings.push(t('The path of the project looks like it holds a password. The AI gets this path as it is, because it works there.', '项目路径里好像有密码。AI 要在那里工作，所以会看到完整路径。'))
       let seen = false
       const page = await preview({ ai: AIS[to].name, company: AIS[to].company, project: chat.folder, masked, warnings, notes, older, back: isOn ? command(APP) + ' config preview on' : null },
         { timeout, save, onSeen: () => { if (!seen) { seen = true; put({ status: 'asking' }) } } })
@@ -177,7 +177,7 @@ export async function waitFor(id, ms = 45_000) {
         // Then the notes are there. No window was tried yet, or it is not known.
         if (s.status === 'shared') return { ...s, status: 'manual' }
         if (s.status === 'opening') return { ...s, status: 'unknown' }
-        return { ...s, status: 'failed', why: tell()('The process that shows the page has ended before the user decided. Start again.', '还没做决定，显示页面的进程就结束了。请重新开始。') }
+        return { ...s, status: 'failed', why: tell()('The process that shows the page ended before the user decided. Start again.', '还没做决定，显示页面的进程就结束了。请重新开始。') }
       }
     }
     if (!s || !Object.hasOwn(LIVE, s.status) || Date.now() >= end) return s

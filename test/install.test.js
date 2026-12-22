@@ -7,7 +7,7 @@ import { install, uninstall, doctor } from '../src/install.js'
 
 let home
 test.beforeEach(t => {
-  home = fs.mkdtempSync(join(os.tmpdir(), 'nextshift & '))
+  home = fs.mkdtempSync(join(os.tmpdir(), '张三 nextshift & '))
   const old = new Map(['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PATH'].map(k => [k, process.env[k]]))
   t.after(() => {
     for (const [k, v] of old) if (v == null) delete process.env[k]; else process.env[k] = v
@@ -223,7 +223,7 @@ test('uninstall never removes an empty directory beyond a replaced ancestor', ()
 })
 test('files that nextshift did not make: refused before, kept after', () => {
   both()
-  for (const f of ['notes/family.txt', 'config.json', 'other']) {
+  for (const f of ['notes/family.txt', 'changed/family.txt', 'config.json', 'other']) {
     put(join(root, f), '{"preview":false}')
     refused()
     fs.rmSync(root, { recursive: true })
@@ -233,6 +233,7 @@ test('files that nextshift did not make: refused before, kept after', () => {
   fs.rmSync(root, { recursive: true })
   put(join(root, 'notes', '0123456789abcdef.md'), 'from a try before the install')
   put(join(root, 'state', '0123456789abcdef.json'), '{"to":"codex","status":"ready"}')
+  put(join(root, 'changed', 'a-chat.jsonl'), '')
   expect(install(), 'INSTALLED')
   for (const f of [join(root, 'notes', '2026122210300000.md'), join(root, 'app', 'src', 'mine.js'), join(root, 'app', 'src', 'notes.js')]) put(f, 'mine')
   assert.match(expect(uninstall(), 'REMOVED'), /stays/)
@@ -240,6 +241,24 @@ test('files that nextshift did not make: refused before, kept after', () => {
   assert.match(left[0][0], /^app\.removed-/)
   assert.deepEqual([left[0][1], left[1]], [[['src', [['mine.js', mine], ['notes.js', mine]]]], ['notes', [['2026122210300000.md', mine]]]])
   assert.equal(left.length, 2)
+})
+test('settings that cannot be deleted: uninstall stops before it forgets which chats were changed', t => {
+  both()
+  expect(install(), 'INSTALLED')
+  const mark = join(root, 'changed', 'a.jsonl'), config = join(root, 'config.json'), mine = join(root, 'changed', 'family.txt'), rm = fs.rmSync
+  put(mark, '')
+  put(mine, '')
+  put(config, '{"preview":false}')
+  let inUse = true
+  t.mock.method(fs, 'rmSync', (f, o) => {
+    if (inUse && f === config) throw Object.assign(new Error('in use'), { code: 'EBUSY', path: f })
+    return rm(f, o)
+  })
+  expect(uninstall(), 'PROBLEMS')
+  assert.ok(fs.existsSync(mark))
+  inUse = false
+  assert.match(expect(uninstall(), 'REMOVED'), /stays/)
+  assert.deepEqual([mark, config, mine].map(f => fs.existsSync(f)), [false, false, true]) // an empty file of the user is not ours
 })
 test('uninstall names the folder of the skill if a file of the user is still in it', () => {
   both()
@@ -339,7 +358,8 @@ test('a junction inside the program: nothing behind it is deleted', () => {
     both()
     expect(install(), 'INSTALLED')
     const outside = join(home, 'my-scripts'), src = join(root, 'app', 'src')
-    fs.cpSync(src, outside, { recursive: true })
+    mkdir(outside)
+    for (const f of fs.readdirSync(src)) fs.copyFileSync(join(src, f), join(outside, f))
     fs.rmSync(src, { recursive: true })
     link(outside, src)
     const before = tree(outside)

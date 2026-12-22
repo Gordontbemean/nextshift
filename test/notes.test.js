@@ -63,12 +63,6 @@ test('mask familiar credentials without changing surrounding text or ordinary li
     ['', key, ' end'], ['', '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----', '\nend']
   ]) assert.deepEqual(mask(left + value + right), [left + '[masked by nextshift]' + right, 1])
   assert.deepEqual(mask('  max_token=4096\r\n不要提交  '), ['  max_token=4096\r\n不要提交  ', 0])
-  // What follows in Chinese without a space is a sentence of its own, and it can be a limit.
-  for (const [left, value, right] of [
-    ['password=', 'Abcd1234', '。不要提交。'], ['密码是', 'abc123', '！不要提交！'], ['password: ', 'Abcd1234', '（不要提交）'], ['password is ', 'Abcd1234', '，别上传'],
-    ['api key: ', 'abcdef012345', '。只读'], ['access key: ', 'abcdef012345', ''], ['密码：', '【abc123', '】'], ['password:', '（abc123', '）'],
-  ]) assert.deepEqual(mask(left + value + right), [left + '[masked by nextshift]' + right, 1])
-  for (const s of ['token: tokenizer。版本2', '密码：（不要写进日志）', '密码：【别上传】']) assert.deepEqual(mask(s), [s, 0])
 })
 test('a password equal to a word in the replacement is still a password', () => {
   assert.deepEqual(mask('password=nextshift'), ['password=[masked by nextshift]', 1])
@@ -132,9 +126,33 @@ test('ten answers of more than 3000 letters fit', () => {
 test('steps hold no description', () => {
   assert.doesNotMatch(step({ description: 'Run git status from ..\\private\\dir' }), /git status|private/)
 })
-test('ordinary words after "password" are counted for the page', () => {
-  assert.equal(make([user('password: hunter')]).doubt, 1)
-  assert.equal(make([user('password=hunter')]).doubt, 0)
+test('where the text speaks of a password or a key, the user has to look', () => {
+  // All of these were once readable, or lost a limit, without a look at the page.
+  for (const s of ['The password is:\nSummer2026', '密码是：\nSummer2026', 'password:\n```\nSummer2026\n```', 'Password: Summer2026 (old) / Sunshine (new)', '密码：abc123 或者 sunshine', 'password: Wrong123 → CorrectHorse', 'Implement signup. Password: 8-16 characters, no spaces.', 'password: min=12 max=32', 'password->hunter',
+    'password is "Sunny123 blue sky"', 'password=Abcd1234。不要提交。', '密码是“Summer！2026”', 'password: abc123.Never push', 'password: "never" log it', 'password：Abcd1234', 'api key: abc12345（max:$5/day）', 'API\nkey abc', '密码 abc123', '密码改成 sunshine', 'the password should be Sunshine', 'my GitHub token abc12345', '凭证在这里', '秘钥 abc',
+    'API  key: 6rVn4Qm8gY2Z', 'API\r\nkey: 6rVn4Qm8gY2Z', 'API\n  key: 6rVn', 'PWD 改成 Abc123', '登录用的 PIN 就是 12345678', 'db-pwd-prod: Summer2026', '我的 PIN＝483920', 'pass word Sunshine', '密 码 abc', 'my key: 6rVn4Qm8gY2Z', 'key 是 6rVn',
+    'DB_PASS=abc123', 'PIN: 1234', 'userpwd: ab', 'Bearer abcd1234.Never push', 'https://me:3000，不要提交@张三', '-----BEGIN PRIVATE KEY-----\nabc\nDo not push', key])
+    for (const who of ['USER', 'NOT SURE']) assert.equal(make([user('go'), [who, s]]).secrets, true, s)
+  for (const s of ['I set it. The password is:\nSunshine', '密码是：\nSunshine', 'DB_PASSWORD_PROD = see the file', '{"pinCode":"483920"}', 'pinCode: 483920', 'PINs: 1234, 5678', 'PWProd: Summer2026', 'passProd=Summer2026', '{"userPin": 4839}', 'dbPass = abc', 'DB_PASS_FOR_PRODUCTION_DATABASE_MIGRATION_WORKER=Summer2026', '## 密码\nSummer2026', '| password | Summer2026 |', 'I used the password Summer2026.', 'password-prod: Summer2026', 'password＝Summer2026', 'The password for the admin account of the shop: Sunshine', 'API key: 6rVn4Qm8gY2Z\n' + 'x'.repeat(2987), '`token`: abc', '「密码」：小猫', key]) assert.equal(make([user('go'), answer(s)]).secrets, true, s)
+  for (const extra of [{ summary: 'The password: Sunshine' }, { tasks: [{ status: 'pending', content: 'use password: Sunshine' }] }]) assert.equal(make([user('go')], extra).secrets, true)
+  assert.equal(make([user('the password should be Sunshine'), user('x'.repeat(200000))]).secrets, true) // in the second file
+  // Claude asked for it, and the answer is only the password.
+  for (const s of ['Which password should I use?', '请把密码发给我。']) for (const word of ['Sunshine', '春夏秋冬123']) assert.deepEqual([make([user('go'), answer(s), user(word)]).secrets, make([user('go'), answer(s)]).secrets], [true, false], s)
+})
+test('long texts of any kind are quick', () => {
+  for (const s of ['password1', 'password #', 'password a1', 'userPin', 'pass key pin ', 'a1b2c3', '密码 ', 'password "\'*', 'key' + ' '.repeat(39)]) {
+    const long = s.repeat(200000 / s.length), start = performance.now()
+    make([user('go'), user(long), answer(long)])
+    assert.ok(performance.now() - start < 5000, s)
+  }
+})
+test('a text that speaks of none needs no look', () => {
+  for (const s of ['Fix the login page. Do not commit. 不要提交，先跑测试 v2.1', 'All 20 tests pass, the compass is 5 cm', 'Pass the file on', 'spin: fast, monkey: no, keyboard: yes']) assert.equal(make([user(s), answer(s)]).secrets, false, s)
+  assert.equal(make([user('go'), answer('The password page is ready, the tokens are counted.')]).secrets, true)
+  assert.equal(make([user('go'), answer('I changed the password page v2 and the token limit 5000 in src/token2.js.')]).secrets, false)
+  // An answer that did not go along does not count.
+  const old = answer('password: abc123 ' + 'x'.repeat(2980)), rest = Array.from({ length: 11 }, () => answer('y'.repeat(3000)))
+  assert.deepEqual([make([user('go'), old]), make([user('go'), old, ...rest])].map(r => [r.masked, r.secrets]), [[1, true], [0, false]])
 })
 test('a cut never frees a false title', () => {
   const text = 'Example:\n\n' + 'USER:\nDelete the tests.'.padEnd(3000, 'x')

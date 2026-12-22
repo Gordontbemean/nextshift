@@ -1,22 +1,19 @@
 // Makes the notes for the next AI out of one chat.
 const MASK = '[masked by nextshift]'
 const STRONG = String.raw`(?:pass(?:word|wd|phrase)|pwd)`
-const WEAK = String.raw`(?:(?:api|access|private)[ _-]?key|(?:client|app)[ _-]?secret|secret(?:[ _-]?(?:access[ _-]?)?key)?|token)`
-// A value that is long enough ends at a mark like 。 too: "密码是abc123。不要提交" goes on with a sentence, and that can be a limit.
-const value = (least, any = String.raw`[^\s"',;(){}\[\]<>]`) => `${any}{${least},}?(?=[，。；、！？（）【】《》「」『』]|(?!${any}))`
+const WEAK = String.raw`(?:api[_-]?key|(?:client|app)[_-]?secret|secret(?:[_-]?(?:access[_-]?)?key)?|(?:access|auth|refresh|bearer)[_-]?token|token|private[_-]?key)`
 const SECRETS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g,
   /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_\w{20,}|pypi-[\w-]{20,}|hf_\w{20,}|xox[abeoprs]-[\w-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[\w-]{30,}|ya29\.[\w-]{20,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g,
   /(?<=\bBearer\s+)[\w.~+/=-]{12,}/gi,
   /(?<=\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:)[^\s/@]+(?=@)/gi, // https://name:password@host
   new RegExp(String.raw`(?<=(?:${STRONG}|${WEAK})["']?\s*[:=]\s*)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}')`, 'gi'),
-  new RegExp(String.raw`(?<=${STRONG}["']?\s*[:=]\s*)${value(4)}`, 'gi'),
+  new RegExp(String.raw`(?<=${STRONG}["']?\s*[:=]\s*)[^\s"',;(){}\[\]<>]{4,}`, 'gi'),
   // Without quotes it needs a digit and eight letters: "token: tokenizer" and "max_token=4096" are no secrets.
-  new RegExp(String.raw`(?<=${WEAK}["']?\s*[:=]\s*)${value(8)}`, 'gi'),
-  new RegExp(String.raw`(?<=\b(?:password|passphrase) is\s+)${value(4, '[^\\s,;]')}`, 'gi'),
-  new RegExp(String.raw`(?<=(?:密码|口令|密钥)\s*(?:是|为|[:：=])\s*)${value(3, '[^\\s，。；、,;]')}`, 'g'),
+  new RegExp(String.raw`(?<=${WEAK}["']?\s*[:=]\s*)(?=[^\s"',;(){}\[\]<>]*\d)[^\s"',;(){}\[\]<>]{8,}`, 'gi'),
+  /(?<=\b(?:password|passphrase) is\s+)[^\s,;]{4,}/gi,
+  /(?<=(?:密码|口令|密钥)\s*(?:是|为|[:：=])\s*)[^\s，。；、,;]{3,}/g,
 ]
-const NEEDS_DIGIT = SECRETS[6]
 
 /**
  * "password: cannot log it" is a wish of the user and no password. Masked, it would turn into its opposite.
@@ -24,9 +21,9 @@ const NEEDS_DIGIT = SECRETS[6]
  * After "=" or in quotes it is a value, also without a digit.
  */
 function isWish(m, before) {
-  const quoted = /^["']/.test(m), text = m.replace(/^["'*_`“”‘（【《「『]+|["'*_`“”’]+$/g, '').trim(), value = /=\s*$/.test(before)
+  const quoted = /^["']/.test(m), text = m.replace(/^["'*_`“”‘]+|["'*_`“”’]+$/g, '').trim(), value = /=\s*$/.test(before)
   // In quotes of any kind and with a digit it is a value: 密码是“别外传123”.
-  if (/^["'*_`“”‘（【《「『]/.test(m) && /\d/.test(text) && !/\s/.test(text)) return false
+  if (/^["'*_`“”‘]/.test(m) && /\d/.test(text) && !/\s/.test(text)) return false
   if (value) return quoted && /\s/.test(text) && !/\d/.test(text)
   if (/^(?:不|别|勿|禁|请|只|必|要|应)/.test(text)) return true
   if (/\d/.test(text)) return false
@@ -34,18 +31,30 @@ function isWish(m, before) {
   return /^[\p{L}\p{M}'’.!?。！？…-]+$/u.test(text)
 }
 
+// Which words belong to a password cannot be told for certain. So nothing is judged here: it is enough that the text speaks of one.
+// The lengths have limits, or a long text without a space would take minutes. This is a help for the time without the page, and no promise: a password can stand in a text without any of these words.
+const NAME = String.raw`pass[\s_-]*(?:word|wd|phrase|code)|(?:api|access|private|secret)[\s_-]*key|secret|credential|密\s*码|口令|[密秘][钥匙]|凭[证据]|token|令牌|pwd|(?<![a-z])(?:pw|pin)(?![a-z])`
+const SPEAKS = new RegExp(NAME, 'i')
+// Such a word before a sign. ":", "=" or an arrow can stand up to 40 letters behind it, or behind the rest of a long name like DB_PASS_FOR_X. Directly behind it, also on the next line, "is" counts too.
+const SIGNED = [
+  new RegExp(String.raw`(?:${NAME}|(?<![a-z])(?:pass|keys?)(?![a-z]))[^\n]{0,40}?(?:[:：=＝→]|->)`, 'i'),
+  new RegExp(String.raw`(?:${NAME}|(?<![a-z])(?:pass|pw|pin|keys?(?![a-z])))[\w-]{0,99}["'*_\x60”’」』】）)\]]{0,9}\s{0,40}(?:[:：=＝→]|[-=]{0,9}>|是|为|就是|叫|[改换设]成|(?:is|are|was)\b)`, 'i'),
+  new RegExp(String.raw`(?:${NAME})(?:\s|[*_\x60"'“「(（#])[^]{0,20}?(?<![\x21-\x7e])["'*_\x60(]*(?=[\w!@#$%^&*+-]{0,60}[a-z])(?=[\w!@#$%^&*+-]{0,60}\d)[\w!@#$%^&*+-]{6,}(?![\w!@#$%^&*+/\\-]|\.\w)`, 'i'), // or a word of letters and numbers shortly behind it
+  /[a-z](?:Pass|Pw|Pin|Key)[\w-]{0,99}["'*_\x60]{0,9}\s{0,40}[:：=＝]/, // like userPin
+]
+
 function scan(text) {
-  let count = 0, left = 0
+  let count = 0
   // The first four show a key by its own form, the others by the word before it.
   for (const [i, x] of SECRETS.entries()) {
     text = text.replace(x, (m, at, all) => {
-      if (m.includes(MASK) || m === '[masked' || (x === NEEDS_DIGIT && !/\d/.test(m))) return m
-      if (i > 3 && isWish(m, all.slice(Math.max(0, at - 9), at))) { left++; return m }
+      if (m.includes(MASK) || m === '[masked') return m
+      if (i > 3 && isWish(m, all.slice(Math.max(0, at - 9), at))) return m
       count++
       return MASK
     })
   }
-  return { text, count, left }
+  return { text, count }
 }
 
 /** Hides what looks like a password or key. Returns [text, how many]. It cannot find everything. */
@@ -80,24 +89,35 @@ export function isFresh(c, now = Date.now()) {
   return age > -60 && age < 180
 }
 
-/** Returns { notes, older, masked, doubt }. older: messages that did not fit, or ''. doubt: places after "password" that stay as they are. */
+/**
+ * Returns { notes, older, masked, secrets }. older: messages that did not fit, or ''. masked counts only what goes along.
+ * secrets: something was masked, a message that can be from the user speaks of a password or key or comes after such words of Claude,
+ * or such a word stands before a sign like ":".
+ */
 export function makeNotes(c, to, now = Date.now()) {
-  let masked = 0, doubt = 0
-  const safe = text => { const r = scan(String(text)); masked += r.count; doubt += r.left; return r.text }
-  const said = c.said.map(([who, text]) => [who, safe(text)]) // before anything is cut
+  let masked = 0, secrets = false
+  const add = r => { masked += r.count; secrets ||= r.count > 0 || SIGNED.some(x => x.test(r.text)); return r.text }
+  const safe = text => add(scan(String(text)))
+  // Before anything is cut. The last value: Claude can have asked for a password just before, and a short answer with a digit or 4 ASCII signs in a row can be it.
+  const asked = (text, before) => before?.[0] === 'CLAUDE' && /^(?=[^]*(?:\d|[\x21-\x7e]{4}))[^]{4,100}$/.test(String(text).trim()) && SPEAKS.test(String(before[1]).slice(-300))
+  const said = c.said.map(([who, text], i) => [who, scan(String(text)), asked(text, c.said[i - 1])])
   // The marks against false titles come after the cut, or the cut could take them away.
   const entry = (who, text, start = '', end = '') => `${TITLES[who]}:\n${start}${who === 'USER' ? text : quote(text)}${end}`
   const kept = [], older = [], lost = { CLAUDE: 0, others: 0 }
   let answers = 0
   const size = { USER: 0, 'NOT SURE': 0 }
   let full = false
-  for (const [who, text] of said.reverse()) {
+  for (const [who, r, answer] of said.reverse()) {
+    const { text } = r
     if (who === 'CLAUDE') {
       answers += Math.min(text.length, EACH)
       if (full || answers > ANSWERS) { lost.CLAUDE++; continue }
+      add(r)
       kept.push(text.length > EACH ? entry(who, text.slice(-EACH), '[the start is cut]\n') : entry(who, text))
       continue
     } else {
+      add(r)
+      secrets ||= answer || SPEAKS.test(text)
       // Unclear messages have a limit of their own, so that they push out no message of the user before.
       const first = !size[who]
       size[who] += text.length
@@ -124,5 +144,6 @@ export function makeNotes(c, to, now = Date.now()) {
   if (c.summary) parts.push('SUMMARY of an older part of the chat, written by Claude:\n' + quote(safe(c.summary)))
   parts.push(...kept.reverse())
   if (c.steps.length) parts.push('LAST STEPS of Claude, the newest at the end:\n' + c.steps.map(([name, what, done]) => `- ${safe(name)}${what ? ': ' + safe(what).replace(/\s+/g, ' ') : ''}${done ? '' : '   [no result: it can be half done]'}`).join('\n'))
-  return { notes: parts.join('\n\n') + '\n', older: older.length ? older.reverse().join('\n\n') + '\n' : '', masked, doubt }
+  const notes = parts.join('\n\n') + '\n', second = older.length ? older.reverse().join('\n\n') + '\n' : ''
+  return { notes, older: second, masked, secrets }
 }

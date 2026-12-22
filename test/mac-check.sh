@@ -54,8 +54,21 @@ tar -xzf "$place/nextshift.tar.gz" -C "$place/pack/nextshift"
 tar -czf "$place/release.tar.gz" -C "$place/pack" nextshift
 export HOME="$place/home" PATH="$place/bin:$PATH"
 unset CODEX_HOME CLAUDE_CONFIG_DIR
+[ "$(node -p 'os.homedir()')" = "$HOME" ] || stop "the made-up user folder is not in use, so nothing was installed"
 app="$HOME/.nextshift/app/bin/nextshift.js"
-if NEXTSHIFT_LANGUAGE=zh sh "$repo/install.sh" "$place/release.tar.gz" >> "$place/log" 2>&1 && node "$app" doctor >> "$place/log" 2>&1; then note "install: OK"; else note "install: FAILED"; fi
+# The words that end an install show which version it is.
+try_install() {
+  NEXTSHIFT_LANGUAGE=$1 sh "$repo/install.sh" "$place/release.tar.gz" > "$place/installed" 2>&1 && cat "$place/installed" >> "$place/log" && [ "$(tail -1 "$place/installed")" = "$2" ] && node "$app" doctor >> "$place/log" 2>&1
+}
+take_out() {
+  out=no
+  if [ -f "$app" ] && node "$app" uninstall >> "$place/log" 2>&1; then out=yes; fi
+  list > "$place/after"
+  if [ $out = yes ] && cmp -s "$place/before" "$place/after"; then note "$1: OK"; else note "$1: FAILED"; diff "$place/before" "$place/after" >> "$place/log"; fi
+}
+if try_install en INSTALLED; then note "install, English: OK"; else note "install, English: FAILED"; cat "$place/installed" >> "$place/log"; fi
+take_out "uninstall, English"
+if try_install zh 安装完成; then note "install, Chinese: OK"; else note "install, Chinese: FAILED"; cat "$place/installed" >> "$place/log"; fi
 
 if [ "${1:-}" != --no-window ]; then
   echo "3/3 浏览器会打开一个页面，请点「同意，交给 Codex」。之后会弹出一个终端窗口；如果 Mac 问能不能控制「终端」，请选允许。"
@@ -70,10 +83,7 @@ if [ "${1:-}" != --no-window ]; then
   if [ ! -f "$place/window" ]; then note "window: did not open"; elif [ "$(cat "$place/window")" = "$HOME/it's a demo" ]; then note "window in the right folder: OK"; else note "window in the right folder: FAILED"; fi
 fi
 
-out=no
-if [ -f "$app" ] && node "$app" uninstall >> "$place/log" 2>&1; then out=yes; fi
-list > "$place/after"
-if [ $out = yes ] && cmp -s "$place/before" "$place/after"; then note "uninstall: OK"; else note "uninstall: FAILED"; diff "$place/before" "$place/after" >> "$place/log"; fi
+take_out "uninstall, Chinese"
 
 # The result holds the lines above and, if something failed, the errors. The names of your folders are taken out of it.
 REPO="$repo" PLACE="$place" REAL="$real" TEMPORARY="$temporary" node -e '

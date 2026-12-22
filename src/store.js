@@ -20,6 +20,16 @@ export function checkId(id) {
 const FILES = { state: /^[0-9a-f]{16}\.json$/ }
 export const isLink = file => !!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()
 
+/** Windows refuses for a moment while another process uses the file. */
+function patient(work) {
+  for (let left = 20; ; left--) {
+    try { return work() } catch (e) {
+      if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+    }
+  }
+}
+
 /** One step: nobody reads half of a file. */
 export function writeFile(file, text) {
   if (isLink(path.dirname(file)) || isLink(home())) throw new Told(tell()('The folder .nextshift, or one in it, is a link to another place. nextshift writes nothing there.', '.nextshift 文件夹（或它里面的文件夹）是指向别处的链接，nextshift 不会往那里写任何东西。'))
@@ -27,13 +37,7 @@ export function writeFile(file, text) {
   const next = `${file}.${process.pid}.new`
   try {
     fs.writeFileSync(next, text, { mode: 0o600 })
-    for (let left = 20; ; left--) {
-      try { fs.renameSync(next, file); break } catch (e) {
-        // Windows refuses while another process reads the file.
-        if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
-      }
-    }
+    patient(() => fs.renameSync(next, file))
   } finally { fs.rmSync(next, { force: true }) }
 }
 
@@ -89,18 +93,36 @@ export function clean(now = Date.now()) {
 }
 
 const configFile = () => path.join(home(), 'config.json')
-const config = () => { try { return { ...JSON.parse(fs.readFileSync(configFile(), 'utf8')) } } catch { return {} } }
+/** A file that is no JSON any more counts as empty. One that cannot be read now is an error: a change would lose the rest of it. */
+function config() {
+  let text
+  try { text = patient(() => fs.readFileSync(configFile(), 'utf8')) } catch (e) {
+    if (e.code === 'ENOENT') return {}
+    throw e
+  }
+  try { return { ...JSON.parse(text) } } catch { return {} }
+}
 const setConfig = change => writeFile(configFile(), JSON.stringify({ ...config(), ...change }, null, 2) + '\n')
-/** Only a clear `false` turns the preview off. A broken file means: ask. */
-export const previewIsOn = () => config().preview !== false
+/** Only a clear `false` turns the preview off. A file that is broken or cannot be read means: ask. */
+export const previewIsOn = () => { try { return config().preview !== false } catch { return true } }
 export const setPreview = on => setConfig({ preview: on })
-/** Chats of which the user changed the text on the page. A change counts only once, so such a chat is never shared without a new look. */
-const changed = () => { const all = config().changed; return Array.isArray(all) ? all : [] }
-export const wasChanged = chat => changed().includes(path.basename(chat))
-export const keepChanged = chat => { if (!wasChanged(chat)) setConfig({ changed: [...changed(), path.basename(chat)] }) }
+/** Chats of which the user changed the text on the page: one empty file for each. A change counts only once, so such a chat is never shared without a new look. */
+const changedFile = chat => path.join(home(), 'changed', path.basename(chat))
+export const keepChanged = chat => writeFile(changedFile(chat), '')
+export const wasChanged = chat => { try { return !!fs.lstatSync(changedFile(chat), { throwIfNoEntry: false }) } catch { return true } }
+
+/** All files that handovers made. Something else in these folders belongs to the user. */
+export function ownFiles() {
+  const folder = path.join(home(), 'changed'), marks = []
+  if (!isLink(home()) && !isLink(folder) && fs.existsSync(folder)) for (const name of fs.readdirSync(folder)) {
+    const file = path.join(folder, name), s = fs.lstatSync(file, { throwIfNoEntry: false })
+    if (/\.jsonl(?:\.\d+\.new)?$/.test(name) && s?.isFile() && !s.size) marks.push(file)
+  }
+  return [...handoverFiles().flatMap(x => x.files), ...marks]
+}
 /** The version that the user installed: 'en' or 'zh'. It counts for every text that a person reads. What only the AI reads is always English. */
 export const LANGUAGES = ['en', 'zh']
-export const language = () => (config().language === 'zh' ? 'zh' : 'en')
+export const language = () => { try { return config().language === 'zh' ? 'zh' : 'en' } catch { return 'en' } }
 export const setLanguage = name => setConfig({ language: name })
 /** const t = tell(); t('English', '中文') */
 export const tell = (name = language()) => (en, zh) => (name === 'zh' ? zh : en)
