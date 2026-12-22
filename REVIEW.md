@@ -9,13 +9,17 @@ Another AI reviewed the code of Claude in several rounds (Codex, for two questio
 - A file that you put into the folder of the skill stays after an uninstall, but uninstall does not name it.
 - Notes stay on the disk after an uninstall if their state file is missing or damaged.
 - In the Chinese version, `open` with a wrong id gives an English error.
+- If a link inside the project points to another folder later, a step can name the file in the new folder.
 
 **Tried on Windows 11**
 - Install, check, change of the language and uninstall of the English and the Chinese version, in a clean user folder: all files of the user were the same before and after.
 - One takeover each, just before the two languages were added, with Codex and Antigravity in a real window, on a copy of a middle size project: the page, the question if the folder can be trusted, the permission for the command, OPENED, the right task and all limits repeated, the wait for the yes, and then the task itself. Nothing was changed outside of the two files of the task, and there was no commit.
 - In the Codex trial, the first two windows showed only "Your workspace is out of credits". A background program of Codex still used an older account of the author. The third window was opened by hand, with the same first message and with `codex --no-daemon`. After this, the text for a window without an answer got a hint about such errors.
 
+**Tried on a Mac with an M1 chip**
+- `test/mac-check.sh`, run by the author, who reports that everything passed: the tests, the install, the page, a new Terminal window in the right folder, OPENED, and the uninstall. The chat and the Codex in it are made up.
+
 **Not tried**
-- macOS and Linux.
+- Linux, and the real Codex or Antigravity on a Mac.
 - The words "take over" and 接手 in a real chat. The trials used the word "nextshift", because the computer of the author has older rules for the other two.
 - The one line install from GitHub, because the repository is not public yet.

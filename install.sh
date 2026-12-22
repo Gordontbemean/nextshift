@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs nextshift on macOS and Linux (not tried on a real machine yet). It only checks Node.js, downloads the program
+# Installs nextshift on macOS and Linux (Linux is not tried yet). It only checks Node.js, downloads the program
 # from GitHub into a new temporary folder and runs its "install". With NEXTSHIFT_LANGUAGE=zh it installs the Chinese version.
 set -eu
 url="${1:-https://github.com/Gordontbemean/nextshift/archive/refs/tags/v0.1.0.tar.gz}"
