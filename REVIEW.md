@@ -18,8 +18,9 @@ Another AI reviewed the code of Claude in several rounds (Codex, for two questio
 
 **Tried on a Mac with an M1 chip**
 - `test/mac-check.sh`, run by the author, who reports that everything passed: the tests, the install, the page, a new Terminal window in the right folder, OPENED, and the uninstall. The chat and the Codex in it are made up.
+- One takeover with the real Codex app, by the author, who reports: the word 接手 in a new chat, the page, both limits repeated, the wait for the yes, and then only the one file of the task. The work went on in the same chat, because it was already in the project.
 
 **Not tried**
-- Linux, and the real Codex or Antigravity on a Mac.
-- The words "take over" and 接手 in a real chat. The trials used the word "nextshift", because the computer of the author has older rules for the other two.
+- Linux, Antigravity on a Mac, and a new window with the real Codex on a Mac.
+- The words "take over" in a real chat, and 接手 on Windows. The trials on Windows used the word "nextshift", because that computer has older rules for the other two.
 - The one line install from GitHub, because the repository is not public yet.

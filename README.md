@@ -6,7 +6,7 @@
 
 Claude Code runs out of quota, or it is down. Your task is half done, and the next AI knows nothing about it. nextshift reads the chat that Claude Code already saved on your computer, shows you what it would hand over, and after your yes the other AI goes on with the task. What you said comes along word for word, also the limits: "do not commit", "leave the tests alone", "only the login page".
 
-> Version 0.1. Windows is supported. On a Mac with an M1 chip, the install, the page, the new window and the uninstall were tried, but only with a made-up Codex, not yet with the real Codex or Antigravity. The code for Linux is there, but nobody has tried it yet.
+> Version 0.1. Windows is supported. It was also tried on one Mac with an M1 chip: a small task went from Claude Code to the Codex app. Antigravity was not tried on a Mac yet, and the new window there only with a made-up Codex. The code for Linux is there, but nobody has tried it yet.
 
 ## What happens
 
